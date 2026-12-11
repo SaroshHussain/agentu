@@ -4,19 +4,27 @@ M1 provides the Spring Boot and H2 foundation for the separate mobile app.
 Use JDK 25 on every development machine. The checked-in Maven Wrapper
 downloads the pinned Maven distribution on the first run.
 
-From the repository root:
+Run these commands from the repository root.
 
 ```sh
 ./mvnw clean verify
-java -jar backend/target/agentu-backend-0.1.0-SNAPSHOT.jar
+java -jar target/agentu-backend-0.1.0-SNAPSHOT.jar
 ```
 
 Use `mvnw.cmd clean verify` on Windows. JaCoCo writes the coverage report to
-`backend/target/site/jacoco/index.html`. Running the JAR from the repository
+`target/site/jacoco/index.html`. Running the JAR from the repository
 root stores the local H2 database under `data/`. To change its location, set
 `AGENTU_DB_PATH` to the database path without the `.mv.db` suffix.
 
 ## Connect the mobile client
+
+The [AgentU Android repository](https://github.com/SaroshHussain/AgentU-Android)
+contains the mobile source code. To read or run it locally, clone it alongside
+this repository. Run this command from the backend repository root.
+
+```sh
+git clone https://github.com/SaroshHussain/AgentU-Android.git ../AgentU-Android
+```
 
 Configure the mobile project's API base URL for the device running it.
 
