@@ -40,6 +40,45 @@ Call `GET /api/health` to verify the connection. Expect HTTP 200 and
 `{"status":"UP"}`. If Android blocks HTTP, allow it in the mobile project's
 debug configuration.
 
+## Sign in and manage connections (Z1)
+
+Z1 adds mock Google sign-in, short-lived AgentU bearer sessions, the current
+user, and the Classroom, Gmail and Drive connection switches. The mock sign-in
+is honest demo behaviour, not a real Google check: the "Google code" is
+`mock-google:<email>`.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/auth/exchange` | none | Android `AUTH_EXCHANGE`; returns a bearer session |
+| POST | `/api/auth/google` | none | Same handler as the exchange route |
+| GET | `/api/auth/session` | bearer | Android `SESSION`; same body as the exchange |
+| GET | `/api/me` | bearer | Current user plus the three connection flags |
+| POST | `/api/auth/logout` | bearer | Revokes the bearer, 204 |
+| POST | `/api/signout` | bearer | Android `SIGN_OUT` alias for logout |
+| POST | `/api/connections/{classroom\|gmail\|drive}` | bearer | Connects a service |
+| DELETE | `/api/connections/{classroom\|gmail\|drive}` | bearer | Disconnects a service, 204 |
+| GET | `/api/connections` | bearer | Lists all three services and their state |
+
+The sign-in body is `{"serverAuthCode":"mock-google:student@example.test"}`.
+Every protected route needs `Authorization: Bearer <accessToken>`. Connections
+are stored per user, and connect and disconnect can be repeated safely.
+
+```sh
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/exchange \
+  -H 'Content-Type: application/json' \
+  -d '{"serverAuthCode":"mock-google:student@example.test"}' | jq -r .accessToken)
+
+curl -s http://localhost:8080/api/me -H "Authorization: Bearer $TOKEN"
+curl -s -X POST http://localhost:8080/api/connections/gmail -H "Authorization: Bearer $TOKEN"
+```
+
+See [`docs/authentication.md`](docs/authentication.md) for the full walkthrough
+and [`docs/error-handling.md`](docs/error-handling.md) for the error envelope.
+
+Sessions live in memory and last eight hours by default
+(`agentu.auth.session-ttl`). Restarting the backend revokes every session by
+design, so the client simply signs in again.
+
 ## Continuous integration
 
 Every push and pull request runs [`.github/workflows/build.yml`](.github/workflows/build.yml) on
