@@ -6,7 +6,9 @@ These settings are applied once by the repository owner in GitHub. They are what
 ## Steps
 
 1. Open **Settings → Branches → Add branch protection rule**.
-2. Branch name pattern: `main`.
+2. Branch name pattern: the protected branch. The repository default is currently
+   `feat/m1-foundation`; once M1 is merged, use `main`. If the team keeps both during the
+   transition, add one rule per branch.
 3. Enable:
    - **Require a pull request before merging**
      - Required approvals: **1**
@@ -24,7 +26,8 @@ These settings are applied once by the repository owner in GitHub. They are what
 
 - Open a PR from any `feat/*` branch and confirm the green `backend (Java 25)` check appears.
 - Confirm the **Merge** button is disabled until one review is approved.
-- Try `git push origin main` from a local clone: GitHub must reject it when protection is on.
+- Try `git push origin feat/m1-foundation` (or `main`) from a local clone: GitHub must reject it
+  when protection is on.
 
 ## If the check never appears
 
