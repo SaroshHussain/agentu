@@ -116,6 +116,28 @@ class AuthFlowTest extends ApiTestSupport {
     }
 
     @Test
+    void sessionEndpoint_returnsTheSameShapeAsExchange() {
+        String email = uniqueEmail();
+        String token = tokenFor(email);
+
+        ApiClient.Reply reply = api.get("/api/auth/session", token);
+
+        assertThat(reply.status()).isEqualTo(200);
+        assertThat(reply.text("$.accessToken")).isEqualTo(token);
+        assertThat(reply.text("$.userId")).isNotBlank();
+        assertThat(reply.text("$.email")).isEqualTo(email);
+        assertThat(Instant.parse(reply.text("$.expiresAt"))).isAfter(Instant.now());
+    }
+
+    @Test
+    void sessionEndpoint_withoutBearer_isRejected() {
+        ApiClient.Reply reply = api.get("/api/auth/session", null);
+
+        assertThat(reply.status()).isEqualTo(401);
+        assertThat(reply.text("$.code")).isEqualTo("INVALID_SESSION");
+    }
+
+    @Test
     void healthEndpoint_staysPublic() {
         ApiClient.Reply reply = api.get("/api/health", null);
 
