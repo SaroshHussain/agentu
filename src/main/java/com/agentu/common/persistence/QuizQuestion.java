@@ -40,6 +40,9 @@ public class QuizQuestion extends PersistentEntity {
     @Column(nullable = false)
     private int correctOptionIndex;
 
+    @Lob
+    private String explanation;
+
     protected QuizQuestion() {
     }
 
@@ -50,6 +53,11 @@ public class QuizQuestion extends PersistentEntity {
             List<String> options,
             int correctOptionIndex
     ) {
+        this(quiz, questionNumber, prompt, options, correctOptionIndex, null);
+    }
+
+    public QuizQuestion(Quiz quiz, int questionNumber, String prompt, List<String> options,
+                        int correctOptionIndex, String explanation) {
         if (questionNumber < 1 || options.size() < 2
                 || correctOptionIndex < 0 || correctOptionIndex >= options.size()) {
             throw new IllegalArgumentException("Invalid question number, options, or correct option index");
@@ -59,6 +67,7 @@ public class QuizQuestion extends PersistentEntity {
         this.prompt = Objects.requireNonNull(prompt, "prompt");
         this.options = new ArrayList<>(options);
         this.correctOptionIndex = correctOptionIndex;
+        this.explanation = explanation;
     }
 
     public Quiz getQuiz() {
@@ -79,5 +88,9 @@ public class QuizQuestion extends PersistentEntity {
 
     public int getCorrectOptionIndex() {
         return correctOptionIndex;
+    }
+
+    public String getExplanation() {
+        return explanation;
     }
 }

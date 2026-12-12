@@ -9,8 +9,9 @@ import com.agentu.auth.persistence.UserAccountRepository;
 import com.agentu.common.persistence.UserAccount;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Finds or creates the AgentU account behind a verified Google identity.
@@ -27,10 +28,13 @@ class AccountService {
 
     private final UserAccountRepository users;
     private final GoogleAccountRepository googleAccounts;
+    private final TransactionTemplate transactions;
 
-    AccountService(UserAccountRepository users, GoogleAccountRepository googleAccounts) {
+    AccountService(UserAccountRepository users, GoogleAccountRepository googleAccounts,
+                   TransactionTemplate transactions) {
         this.users = users;
         this.googleAccounts = googleAccounts;
+        this.transactions = transactions;
     }
 
     /**
@@ -42,13 +46,12 @@ class AccountService {
      * @param identity verified Google identity
      * @return existing or newly persisted AgentU account
      */
-    @Transactional
     public synchronized UserAccount resolve(GoogleIdentityVerifier.Identity identity) {
         Objects.requireNonNull(identity, "identity");
 
-        return googleAccounts.findBySubject(identity.subject())
+        return transactions.execute(transaction -> googleAccounts.findBySubject(identity.subject())
                 .map(link -> loadUser(link.getUser().getId()))
-                .orElseGet(() -> linkNewIdentity(identity));
+                .orElseGet(() -> linkNewIdentity(identity)));
     }
 
     private UserAccount loadUser(UUID userId) {
@@ -61,8 +64,10 @@ class AccountService {
     }
 
     private UserAccount linkNewIdentity(GoogleIdentityVerifier.Identity identity) {
-        UserAccount user = users.findByEmail(identity.email())
-                .orElseGet(() -> users.save(new UserAccount(identity.email(), identity.displayName())));
+        if (users.findByEmail(identity.email()).isPresent()) {
+            throw new AccountLinkRequiredException();
+        }
+        UserAccount user = users.save(new UserAccount(identity.email(), identity.displayName()));
 
         GoogleAccount link = googleAccounts.save(
                 new GoogleAccount(identity.subject(), identity.email(), user));
@@ -70,5 +75,13 @@ class AccountService {
 
         assert link.getUser().getId().equals(user.getId());
         return user;
+    }
+
+    private static class AccountLinkRequiredException extends ApiException {
+
+        AccountLinkRequiredException() {
+            super(HttpStatus.CONFLICT, "ACCOUNT_LINK_REQUIRED",
+                    "This email already belongs to a different AgentU sign-in.");
+        }
     }
 }

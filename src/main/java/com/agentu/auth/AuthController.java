@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
  * Z1 authentication endpoints.
  *
  * <p>Both {@code /api/auth/google} and the Android contract alias {@code /api/auth/exchange} accept
- * the mock Google code and return an AgentU bearer. {@code /api/signout} mirrors {@code
+ * a credential for the active sign-in provider and return an AgentU bearer. {@code /api/signout} mirrors {@code
  * /api/auth/logout} for the mobile client.</p>
  */
 @RestController
