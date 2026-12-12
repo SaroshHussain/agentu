@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 @Service
@@ -95,7 +96,12 @@ class NotesGenerationService {
         if (existing != null) {
             return;
         }
-        var content = NotesContent.fromGenerated(event.result(), json);
+        NotesContent content;
+        try {
+            content = NotesContent.fromGenerated(event.result(), json);
+        } catch (JacksonException | IllegalArgumentException exception) {
+            throw new AiTaskCompletedEvent.RejectedResultException(exception);
+        }
         var notes = new LectureNotes(material, json.writeValueAsString(content), Instant.now(clock));
         database.persist(notes);
         events.publishEvent(new NotesReadyEvent(material.getCourse().getUser().getId(), notes.getId()));

@@ -47,14 +47,19 @@ class AiTaskStore {
 
     @Transactional
     public void complete(UUID id, String result) {
-        AiTask task = tasks.findById(id).orElseThrow();
-        task.complete(result);
-        events.publishEvent(new AiTaskCompletedEvent(id, task.getType(), result));
+        var task = tasks.findById(id).orElseThrow();
+        if (task.getStatus() == TaskStatus.RUNNING) {
+            task.complete(result);
+            events.publishEvent(new AiTaskCompletedEvent(id, task.getType(), result));
+        }
     }
 
     @Transactional
     public void recordFailure(UUID id) {
-        tasks.findById(id).orElseThrow().retryOrFail(MAX_ATTEMPTS, "AI generation failed. Please try again.");
+        var task = tasks.findById(id).orElseThrow();
+        if (task.getStatus() == TaskStatus.RUNNING) {
+            task.retryOrFail(MAX_ATTEMPTS, "AI generation failed. Please try again.");
+        }
     }
 
     @Transactional
