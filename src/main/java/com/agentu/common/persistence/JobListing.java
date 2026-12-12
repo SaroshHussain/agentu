@@ -45,6 +45,10 @@ public class JobListing extends PersistentEntity {
     @Column(nullable = false)
     private Instant receivedAt;
 
+    /** The email the listing was extracted from, shown when the student taps "View original email". */
+    @Lob
+    private String originalEmail;
+
     protected JobListing() {
     }
 
@@ -58,7 +62,8 @@ public class JobListing extends PersistentEntity {
             String requirements,
             String skills,
             String applyUrl,
-            Instant receivedAt
+            Instant receivedAt,
+            String originalEmail
     ) {
         this.user = Objects.requireNonNull(user, "user");
         this.sourceMessageId = Objects.requireNonNull(sourceMessageId, "sourceMessageId");
@@ -70,6 +75,7 @@ public class JobListing extends PersistentEntity {
         this.skills = skills;
         this.applyUrl = applyUrl;
         this.receivedAt = Objects.requireNonNull(receivedAt, "receivedAt");
+        this.originalEmail = originalEmail;
     }
 
     public UserAccount getUser() {
@@ -110,5 +116,9 @@ public class JobListing extends PersistentEntity {
 
     public Instant getReceivedAt() {
         return receivedAt;
+    }
+
+    public String getOriginalEmail() {
+        return originalEmail;
     }
 }

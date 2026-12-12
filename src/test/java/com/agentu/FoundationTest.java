@@ -90,8 +90,8 @@ class FoundationTest {
         assertThat(assignments.list(user.id()).getFirst().attachmentText()).isNotBlank();
         assertThat(assignments.list(UUID.randomUUID())).isEmpty();
         assertThat(quizzes.list(user.id()).getFirst().notesId()).isEqualTo(notes.id());
-        assertThat(jobs.list(user.id())).hasSize(1);
-        assertThat(context.getBean(GmailAdapter.class).listMessages(user.id())).hasSize(1);
+        assertThat(context.getBean(GmailAdapter.class).listMessages(user.id())).hasSize(6);
+        assertThat(jobs.list(user.id())).isEmpty();
         assertThat(context.getBean(DriveAdapter.class).saveNotes(user.id(), notes.id(), notes.title(), notes.content()))
                 .endsWith(notes.id().toString());
         assertThat(ai.run(TaskType.NOTES, "Sample material")).isNotBlank();

@@ -8,6 +8,15 @@ All notable changes to the AgentU backend are recorded here. The format follows
 
 ### Added
 
+- Z2: `GmailAdapter` mock backed by the six S0 fixtures, with job extraction
+  through `AIService` and a deterministic rule-based fallback for the mock
+  provider. Non-job emails are left out.
+- Z2: `GET /api/jobs` with the Android `type` and `q` filters,
+  `GET /api/jobs/{id}`, and `POST /api/jobs/sync` reporting
+  `X-Jobs-Scanned` and `X-Jobs-Created`.
+- Z2: one `NewJobEvent` per newly stored job, per-user deduplication on the
+  source message id, and `404 JOB_NOT_FOUND` for unknown or foreign job ids.
+- Z2: `docs/job-discovery.md` walkthrough with the wire-to-column mapping.
 - Z1: mock Google sign-in at `POST /api/auth/exchange` (alias `/api/auth/google`)
   that issues a short-lived AgentU bearer, with the mock clearly labelled and
   replaceable through the `GoogleIdentityVerifier` port.
@@ -32,6 +41,12 @@ All notable changes to the AgentU backend are recorded here. The format follows
 
 ### Changed
 
+- Z2: `JobListing` gains a nullable `originalEmail` column so the details screen
+  can show the source email, and `JobQuery.Listing` now carries `receivedAt` and
+  `originalEmail`. `PlaceholderJobQuery` is replaced by the database-backed
+  `JpaJobQuery`.
+- Z2: `MockGmailAdapter` now serves the S0 fixture file (six emails) instead of a
+  single hard-coded message.
 - Z1: `PlaceholderCurrentUser` is replaced by `SessionCurrentUser`, which reads
   the validated bearer inside a request and keeps the shared sample profile
   outside a request so scheduled work still resolves a user.
