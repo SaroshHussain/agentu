@@ -1,0 +1,82 @@
+{
+  "courses": [
+    {
+      "externalId": "sample-course",
+      "title": "Software Construction and Development"
+    },
+    {
+      "externalId": "database-systems",
+      "title": "Database Systems"
+    }
+  ],
+  "assignments": [
+    {
+      "externalId": "sample-assignment",
+      "courseExternalId": "sample-course",
+      "title": "Design Patterns Exercise",
+      "instructions": "Explain the Observer pattern using a classroom notification example.",
+      "attachmentText": "Include a class diagram.",
+      "dueAt": "2026-12-21T18:59:00Z",
+      "status": "PENDING"
+    },
+    {
+      "externalId": "db-normalization",
+      "courseExternalId": "database-systems",
+      "title": "Normalize a Library Database",
+      "instructions": "Convert the given library schema to third normal form and list the functional dependencies.",
+      "attachmentText": "Start with Loan(studentId, studentName, bookId, bookTitle, loanDate).",
+      "dueAt": "2026-12-10T18:59:00Z",
+      "status": "PENDING"
+    },
+    {
+      "externalId": "db-sql-queries",
+      "courseExternalId": "database-systems",
+      "title": "SQL Joins Lab",
+      "instructions": "Write queries to list active loans and count overdue books per borrower.",
+      "attachmentText": null,
+      "dueAt": "2026-12-13T18:59:00Z",
+      "status": "PENDING"
+    },
+    {
+      "externalId": "scd-unit-testing",
+      "courseExternalId": "sample-course",
+      "title": "JUnit Testing Lab",
+      "instructions": "Submit tests for the grade calculator, including boundary cases.",
+      "attachmentText": null,
+      "dueAt": "2026-12-11T18:59:00Z",
+      "status": "SUBMITTED"
+    },
+    {
+      "externalId": "db-indexing",
+      "courseExternalId": "database-systems",
+      "title": "Indexing and Query Plans",
+      "instructions": "Compare the query plan before and after adding an index to the loan date column.",
+      "attachmentText": "Include both EXPLAIN outputs.",
+      "dueAt": "2026-12-23T18:59:00Z",
+      "status": "PENDING"
+    }
+  ],
+  "materials": [
+    {
+      "externalId": "software-design-slides",
+      "courseExternalId": "sample-course",
+      "title": "Week 10 Lecture Slides: Cohesion and Coupling",
+      "fileName": "cohesion-and-coupling.pdf",
+      "contentType": "application/pdf"
+    },
+    {
+      "externalId": "sql-joins-handout",
+      "courseExternalId": "database-systems",
+      "title": "Week 10 Lecture Handout: SQL Joins",
+      "fileName": "sql-joins.docx",
+      "contentType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    },
+    {
+      "externalId": "sample-material",
+      "courseExternalId": "sample-course",
+      "title": "Software Design",
+      "fileName": "software-design.txt",
+      "contentType": "text/plain"
+    }
+  ]
+}
