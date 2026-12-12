@@ -16,6 +16,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -42,30 +43,64 @@ class GoogleOAuthConfiguration {
     @Bean
     @Profile("google-oauth")
     InMemoryClientRegistrationRepository googleClientRegistration(
-            @Value("${agentu.auth.google.credentials-file:./client_secret_SpringBoot.json}") Path file,
+            @Value("${agentu.auth.google.credentials-file:./credentials/client_secret_SpringBoot.json}") Path file,
             @Value("${agentu.auth.google.redirect-uri:}") String requestedRedirect,
-            ObjectMapper json) {
+            Environment environment, ObjectMapper json) {
+        String clientId = environment.getProperty("GOOGLE_CLIENT_ID", "");
+        String clientSecret = environment.getProperty("GOOGLE_CLIENT_SECRET", "");
+        String redirect = environment.getProperty("GOOGLE_REDIRECT_URI", requestedRedirect);
+        var builder = CommonOAuth2Provider.GOOGLE.getBuilder("google")
+                .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST);
+
+        if (clientId.isBlank() && clientSecret.isBlank()) {
+            var web = readWebClient(file, json);
+            clientId = web.clientId();
+            clientSecret = web.clientSecret();
+            redirect = selectRedirect(web.redirectUris(), redirect);
+        }
+        if (clientId == null || !clientId.endsWith(".apps.googleusercontent.com")
+                || clientSecret == null || clientSecret.isBlank() || !validCallback(redirect)) {
+            throw new IllegalStateException("A Google Web OAuth client ID, secret, and valid callback are required");
+        }
+
+        String authUri = environment.getProperty("GOOGLE_AUTH_URI", "");
+        if (!authUri.isBlank()) {
+            if (!Set.of("https://accounts.google.com/o/oauth2/auth",
+                    "https://accounts.google.com/o/oauth2/v2/auth").contains(authUri)) {
+                throw new IllegalStateException("GOOGLE_AUTH_URI must identify a Google OAuth authorization endpoint");
+            }
+            builder.authorizationUri(authUri);
+        }
+        String tokenUri = environment.getProperty("GOOGLE_TOKEN_URI", "");
+        if (!tokenUri.isBlank()) {
+            if (!Set.of("https://oauth2.googleapis.com/token",
+                    "https://accounts.google.com/o/oauth2/token").contains(tokenUri)) {
+                throw new IllegalStateException("GOOGLE_TOKEN_URI must identify a Google OAuth token endpoint");
+            }
+            builder.tokenUri(tokenUri);
+        }
+        return new InMemoryClientRegistrationRepository(
+                builder.clientId(clientId).clientSecret(clientSecret).redirectUri(redirect).build());
+    }
+
+    private WebClient readWebClient(Path file, ObjectMapper json) {
         try (var input = Files.newInputStream(file)) {
             var credentials = json.readValue(input, CredentialsFile.class);
             var web = credentials == null ? null : credentials.web();
-            if (web == null || web.clientId() == null || !web.clientId().endsWith(".apps.googleusercontent.com")
-                    || web.clientSecret() == null || web.clientSecret().isBlank() || web.redirectUris() == null) {
+            if (web == null || web.redirectUris() == null) {
                 throw new IllegalStateException("A Google Web OAuth client ID, secret, and redirect URI are required");
             }
-            String redirect = Arrays.stream(web.redirectUris())
-                    .filter(uri -> validCallback(uri) && (requestedRedirect.isBlank() || uri.equals(requestedRedirect)))
-                    .findFirst().orElseThrow(() -> new IllegalStateException(
-                            "Register a Google redirect URI ending in " + CALLBACK));
-            ClientRegistration google = CommonOAuth2Provider.GOOGLE.getBuilder("google")
-                    .clientId(web.clientId())
-                    .clientSecret(web.clientSecret())
-                    .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_POST)
-                    .redirectUri(redirect)
-                    .build();
-            return new InMemoryClientRegistrationRepository(google);
+            return web;
         } catch (IOException | JacksonException exception) {
             throw new IllegalStateException("Could not read the configured Google Web OAuth credential file");
         }
+    }
+
+    private String selectRedirect(String[] redirects, String requestedRedirect) {
+        return Arrays.stream(redirects)
+                .filter(uri -> validCallback(uri) && (requestedRedirect.isBlank() || uri.equals(requestedRedirect)))
+                .findFirst().orElseThrow(() -> new IllegalStateException(
+                        "Register a Google redirect URI ending in " + CALLBACK));
     }
 
     @Bean
