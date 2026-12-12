@@ -226,6 +226,11 @@ class JobExtractionTest {
             }
 
             @Override
+            public UUID submit(UUID userId, TaskType type, String input) {
+                return submit(type, input);
+            }
+
+            @Override
             public String run(TaskType type, String input) {
                 captured.set(input);
                 return "{\"isJob\":true,\"role\":\"Engineer\",\"company\":\"Example Labs\"}";
@@ -317,6 +322,11 @@ class JobExtractionTest {
                 throw failure;
             }
             return UUID.randomUUID();
+        }
+
+        @Override
+        public UUID submit(UUID userId, TaskType type, String input) {
+            return submit(type, input);
         }
 
         @Override
