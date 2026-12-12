@@ -5,13 +5,19 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.agentu.AgentUApplication;
 import com.agentu.common.event.QuizReadyEvent;
+import com.agentu.common.persistence.Course;
+import com.agentu.common.persistence.CourseMaterial;
+import com.agentu.common.persistence.LectureNotes;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -80,6 +86,21 @@ class QuizApiTest {
             long correct = feedback.stream().filter(answer -> answer.get("correctOptionIndex").equals(0)).count();
             assertThat((Integer) JsonPath.read(score.body(), "$.correctAnswers")).isEqualTo((int) correct);
             assertThat(events).hasSize(2);
+
+            var factory = context.getBean(EntityManagerFactory.class);
+            UUID olderNotesId = factory.callInTransaction(database -> {
+                var course = database.find(Course.class, UUID.fromString(courseId));
+                var material = new CourseMaterial(course, "existing-lecture", "Existing lecture",
+                        "existing.pdf", "application/pdf");
+                database.persist(material);
+                var notes = new LectureNotes(material, "A queue processes items in arrival order.", Instant.now());
+                database.persist(notes);
+                return notes.getId();
+            });
+            var manual = api.send("/api/quizzes", owner, "{\"notesId\":\"" + olderNotesId + "\"}");
+            assertThat(manual.statusCode()).isEqualTo(200);
+            assertThat(manual.body()).contains(olderNotesId.toString(), "A queue processes items in arrival order.");
+            assertThat(events).hasSize(3);
         }
     }
 

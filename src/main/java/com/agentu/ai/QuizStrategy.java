@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component;
 @Component
 class QuizStrategy implements TaskStrategy {
 
+    static final String NOTES_HEADING = "Notes:\n";
+
     @Override
     public TaskType type() {
         return TaskType.QUIZ;
@@ -13,10 +15,10 @@ class QuizStrategy implements TaskStrategy {
     @Override
     public String prompt(String input) {
         return """
-                Write multiple-choice questions based on the notes below. For each question, provide
-                plausible options, one correct answer, and a short explanation.
+                Write 1 to 5 multiple-choice questions grounded in the notes below. Return a JSON object
+                with a questions array. Each question contains a prompt, an array of 2 to 6 distinct options,
+                a zero-based correctOptionIndex, and a short explanation. Use plain text for every string.
 
-                Notes:
-                """ + input;
+                """ + NOTES_HEADING + input;
     }
 }

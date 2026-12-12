@@ -79,6 +79,45 @@ Sessions live in memory and last eight hours by default
 (`agentu.auth.session-ttl`). Restarting the backend revokes every session by
 design, so the client simply signs in again.
 
+### Use Google OAuth locally
+
+The `google-oauth` profile reads the downloaded Google Web application
+credential from the ignored `client_secret_SpringBoot.json` file at the repository
+root. Start Spring Boot with this profile from that directory.
+
+```sh
+./mvnw spring-boot:run -Dspring-boot.run.profiles=google-oauth
+```
+
+Open `http://localhost:8080/oauth2/authorization/google` to sign in from a browser.
+The credential must list the exact callback URI used by the backend, such as
+`http://localhost:8080/login/oauth2/code/google`. After sign-in the callback
+returns the same AgentU bearer session as the Android API.
+
+Android can send a one-time `serverAuthCode` or a Google `idToken` to
+`POST /api/auth/exchange`. Configure Android to use the Web client ID and request
+the `openid`, `email`, and `profile` scopes. The Android code exchange uses an
+empty redirect URI by default. Override `agentu.auth.google.mobile-redirect-uri`
+if the mobile client uses an explicit URI.
+
+The Google profile stores its data in `./data/agentu-google.mv.db` by default,
+so local Google users have a separate database from demo users. The sign-in
+flow issues an AgentU bearer session. Classroom, Gmail, and Drive still use
+their mock adapters.
+
+## Quizzes (M3)
+
+New lecture notes generate a multiple-choice quiz automatically. An owner can
+also generate a quiz for existing notes. Both paths reuse the same saved quiz.
+Call these routes with an AgentU bearer token.
+
+| Method | Path | Request or result |
+| --- | --- | --- |
+| POST | `/api/quizzes` | Send `{"notesId":"<uuid>"}` to generate or retrieve a quiz. |
+| GET | `/api/quizzes?courseId=<uuid>` | List quizzes. The course filter is optional. |
+| GET | `/api/quizzes/{id}` | Read the questions and answer options. |
+| POST | `/api/quizzes/{id}/answers` | Send `{"answers":[{"questionId":"<uuid>","optionIndex":0}]}` with one selection per question. The result includes the score and per-question feedback. |
+
 ## Find jobs in Gmail (Z2)
 
 Z2 imports job emails into the Jobs list. Gmail is mocked from the S0 fixtures
