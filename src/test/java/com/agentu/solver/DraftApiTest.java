@@ -5,11 +5,16 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.agentu.AgentUApplication;
 import com.agentu.common.event.DraftReadyEvent;
+import com.agentu.common.persistence.Assignment;
+import com.agentu.common.persistence.AssignmentStatus;
 import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -38,9 +43,8 @@ class DraftApiTest {
             assertThat(api.request("/api/sync", owner, "").statusCode()).isEqualTo(200);
 
             var assignments = api.request("/api/assignments", owner, null).body();
-            String assignmentId = JsonPath.parse(assignments)
-                    .read("$[?(@.title == 'Design Patterns Exercise')].id", java.util.List.class)
-                    .getFirst().toString();
+            List<String> ids = JsonPath.read(assignments, "$[?(@.title == 'Design Patterns Exercise')].id");
+            String assignmentId = ids.getFirst();
             String path = "/api/assignments/" + assignmentId + "/draft";
             HttpResponse<String> draft = api.request(path, owner, null);
             long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
@@ -57,7 +61,25 @@ class DraftApiTest {
             assertThat(api.request(path, other, "").statusCode()).isEqualTo(404);
             assertThat(api.request(path, other, null).statusCode()).isEqualTo(404);
             assertThat(api.request(path, null, null).statusCode()).isEqualTo(401);
+            while (ready.stream().noneMatch(event -> event.draftId().toString().equals(draftId))
+                    && System.nanoTime() < deadline) {
+                Thread.sleep(25);
+            }
             assertThat(ready.stream().filter(event -> event.draftId().toString().equals(draftId))).hasSize(1);
+
+            var factory = context.getBean(EntityManagerFactory.class);
+            UUID olderId = factory.callInTransaction(database -> {
+                var existing = database.find(Assignment.class, UUID.fromString(assignmentId));
+                var older = new Assignment(existing.getCourse(), "older-assignment", "Earlier assignment",
+                        "Explain the example.", "Use the supplied sample.", null, AssignmentStatus.PENDING);
+                database.persist(older);
+                return older.getId();
+            });
+            var manual = api.request("/api/assignments/" + olderId + "/draft", owner, "");
+            assertThat(manual.statusCode()).isEqualTo(202);
+            String taskId = JsonPath.read(manual.body(), "$.taskId");
+            assertThat(api.request("/api/tasks/" + taskId, owner, null).statusCode()).isEqualTo(200);
+            assertThat(api.request("/api/tasks/" + taskId, other, null).statusCode()).isEqualTo(404);
         }
     }
 

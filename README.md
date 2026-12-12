@@ -204,3 +204,28 @@ user return 404.
 
 The single backend worker stores task state in H2. On restart it resumes
 queued tasks and requeues interrupted work that has attempts remaining.
+
+## Assignment solution drafts (M4)
+
+Classroom sync queues a draft for each newly discovered assignment. The solver
+uses the assignment instructions and any text supplied by the Classroom adapter
+for attachments. It saves a draft with a step-by-step explanation for the
+student to review.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/api/assignments/{id}/draft` | Start a draft for an existing assignment or reuse its current task. Returns 202 with `taskId` while generation is pending, or 200 with `draftId` once saved. |
+| GET | `/api/tasks/{id}` | Poll background status and progress. A new POST can retry a task that has exhausted its attempts. |
+| GET | `/api/assignments/{id}/draft` | Read the saved draft. Returns 404 until the draft is available. |
+
+The default profile uses the mock provider. To generate drafts with OpenAI,
+set `OPENAI_API_KEY` and `OPENAI_MODEL` in your environment and run:
+
+```sh
+./mvnw spring-boot:run -Dspring-boot.run.profiles=openai
+```
+
+With that profile active, assignment instructions and attachment text are sent
+to the OpenAI Responses API to generate drafts. Other AI tasks continue to use
+the mock provider. Combine the `openai` and `google-oauth` profiles to use real
+Google sign-in in the same process.
