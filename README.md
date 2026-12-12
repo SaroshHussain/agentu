@@ -79,6 +79,34 @@ Sessions live in memory and last eight hours by default
 (`agentu.auth.session-ttl`). Restarting the backend revokes every session by
 design, so the client simply signs in again.
 
+## Find jobs in Gmail (Z2)
+
+Z2 imports job emails into the Jobs list. Gmail is mocked from the S0 fixtures
+in `mock/emails.json`, so the demo is repeatable without OAuth credentials:
+three of the six emails are jobs and three are ordinary student mail.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/jobs` | bearer | Lists jobs, newest email first |
+| GET | `/api/jobs/{id}` | bearer | One job, including the original email |
+| POST | `/api/jobs/sync` | bearer | Imports new job emails, 204 |
+
+`GET /api/jobs` accepts the Android chip filters
+`type=all|internship|fulltime|parttime|remote` and `q` to search the title,
+company, location and skills. Sync is idempotent: the first call creates three
+rows from the six fixtures, reports them in `X-Jobs-Created`, and later calls
+create none. Each new row publishes `NewJobEvent` once, ready for Z3
+notifications.
+
+```sh
+curl -i -X POST http://localhost:8080/api/jobs/sync -H "Authorization: Bearer $TOKEN"
+curl -s "http://localhost:8080/api/jobs?type=internship&q=sql" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+See [`docs/job-discovery.md`](docs/job-discovery.md) for the field mapping,
+deduplication rules and the mock-versus-real boundary.
+
 ## Continuous integration
 
 Every push and pull request runs [`.github/workflows/build.yml`](.github/workflows/build.yml) on
