@@ -55,7 +55,7 @@ class AiTaskWorkerTest {
         private String savedResult;
 
         InterruptedTaskStore() {
-            super(null, null);
+            super(null, null, ignored -> { });
         }
 
         @Override
