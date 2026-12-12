@@ -3,6 +3,7 @@ package com.agentu.notes;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -37,6 +38,8 @@ class LectureTextExtractorTest {
         for (String format : new String[]{PDF, DOCX}) {
             assertThatThrownBy(() -> extractor.extract(format, bytes(new byte[]{1, 2, 3})))
                     .hasMessageContaining("corrupted");
+            assertThatThrownBy(() -> extractor.extract(format, bytes(new byte[0])))
+                    .hasMessageContaining("no readable text");
         }
     }
 
@@ -56,7 +59,7 @@ class LectureTextExtractorTest {
         }
     }
 
-    private java.io.InputStream resource(String name) throws IOException {
+    private InputStream resource(String name) throws IOException {
         return new ClassPathResource("mock/materials/" + name).getInputStream();
     }
 

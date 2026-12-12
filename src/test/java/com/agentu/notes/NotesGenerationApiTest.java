@@ -46,6 +46,16 @@ class NotesGenerationApiTest {
             List<Map<String, Object>> courses = JsonPath.read(send(client, port, "/api/courses", token, null).body(), "$");
             String databaseCourse = courses.stream().filter(c -> c.get("title").equals("Database Systems"))
                     .findFirst().orElseThrow().get("id").toString();
+            String softwareCourse = courses.stream().filter(c -> !c.get("id").equals(databaseCourse))
+                    .findFirst().orElseThrow().get("id").toString();
+            List<Map<String, Object>> softwareMaterials = JsonPath.read(send(client, port,
+                    "/api/courses/" + softwareCourse + "/materials", token, null).body(), "$");
+            String unsupportedId = softwareMaterials.stream().filter(m -> m.get("contentType").equals("text/plain"))
+                    .findFirst().orElseThrow().get("id").toString();
+            var unsupported = send(client, port, "/api/notes", token,
+                    "{\"materialId\":\"" + unsupportedId + "\"}");
+            assertThat(unsupported.statusCode()).isEqualTo(415);
+            assertThat(unsupported.body()).contains("Unsupported lecture file format");
             String docx = JsonPath.read(send(client, port, "/api/courses/" + databaseCourse + "/materials",
                     token, null).body(), "$[0].id");
             String path = "/api/notes";
