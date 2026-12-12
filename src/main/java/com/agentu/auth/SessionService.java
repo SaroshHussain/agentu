@@ -35,12 +35,16 @@ class SessionService {
         if (request == null) {
             throw new ApiValidationException("A sign-in request body is required");
         }
-        String code = firstNonBlank(request.serverAuthCode(), request.idToken());
-        if (code == null) {
-            throw new ApiValidationException("serverAuthCode or idToken is required");
+        if (request.serverAuthCode() != null && !request.serverAuthCode().isBlank()) {
+            return issue(verifier.verify(request.serverAuthCode(), request.displayName()));
         }
+        if (request.idToken() != null && !request.idToken().isBlank()) {
+            return issue(verifier.verifyIdToken(request.idToken(), request.displayName()));
+        }
+        throw new ApiValidationException("serverAuthCode or idToken is required");
+    }
 
-        GoogleIdentityVerifier.Identity identity = verifier.verify(code, request.displayName());
+    AuthDtos.SessionResponse issue(GoogleIdentityVerifier.Identity identity) {
         UserAccount user = accounts.resolve(identity);
         SessionStore.Issued issued = sessions.issue(user.getId());
 
@@ -53,10 +57,4 @@ class SessionService {
                 user.getDisplayName());
     }
 
-    private static String firstNonBlank(String first, String second) {
-        if (first != null && !first.isBlank()) {
-            return first;
-        }
-        return second != null && !second.isBlank() ? second : null;
-    }
 }
