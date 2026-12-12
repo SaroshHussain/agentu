@@ -38,11 +38,20 @@ class MockClassroomAdapter implements ClassroomAdapter {
 
     @Override
     public InputStream openMaterial(UUID userId, String externalMaterialId) {
-        if (!"sample-material".equals(externalMaterialId)) {
-            throw new NoSuchElementException("Mock material content is unavailable");
-        }
+        return switch (externalMaterialId) {
+            case "software-design-slides" -> openFixture("cohesion-and-coupling.pdf");
+            case "sql-joins-handout" -> openFixture("sql-joins.docx");
+            case "sample-material" -> new ByteArrayInputStream(
+                    "Cohesion relates the responsibilities within a module.".getBytes(StandardCharsets.UTF_8));
+            default -> throw new NoSuchElementException("Mock material content is unavailable");
+        };
+    }
 
-        return new ByteArrayInputStream(
-                "Cohesion relates the responsibilities within a module.".getBytes(StandardCharsets.UTF_8));
+    private InputStream openFixture(String fileName) {
+        try {
+            return new ClassPathResource("mock/materials/" + fileName).getInputStream();
+        } catch (IOException exception) {
+            throw new IllegalStateException("Mock material content is unavailable", exception);
+        }
     }
 }

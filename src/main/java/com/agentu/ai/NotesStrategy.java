@@ -5,6 +5,8 @@ import org.springframework.stereotype.Component;
 @Component
 class NotesStrategy implements TaskStrategy {
 
+    static final String MATERIAL_HEADING = "Lecture material:\n";
+
     @Override
     public TaskType type() {
         return TaskType.NOTES;
@@ -13,10 +15,9 @@ class NotesStrategy implements TaskStrategy {
     @Override
     public String prompt(String input) {
         return """
-                Write study notes grounded in the lecture material below. Include an overview, key concepts,
-                definitions, practical explanations, and a summary.
+                Write study notes grounded in the lecture material below. Return a JSON object with
+                five non-empty string fields: overview, concepts, definitions, example, and summary.
 
-                Lecture material:
-                """ + input;
+                """ + MATERIAL_HEADING + input;
     }
 }

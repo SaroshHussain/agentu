@@ -137,3 +137,23 @@ user return 404.
 
 The single backend worker stores task state in H2. On restart it resumes
 queued tasks and requeues interrupted work that has attempts remaining.
+
+## Lecture notes and Drive (S2)
+
+Run `POST /api/sync` to discover mock Classroom materials. A new PDF or DOCX
+queues background note generation automatically. Text extraction needs a file
+of up to 10 MiB with selectable text. The notes contain an overview, concepts,
+definitions, a practical example, and a summary from the mock AI provider.
+
+| Method | Path | Result |
+| --- | --- | --- |
+| POST | `/api/notes` | Send `{"materialId":"<uuid>"}` to get HTTP 202 and a `taskId`. Repeated requests reuse the active or completed task. |
+| GET | `/api/tasks/{id}` | Poll the task until it reports `DONE` or `FAILED`. |
+| GET | `/api/notes?courseId=&q=` | List the signed-in user's notes with optional course and text filters. |
+| GET | `/api/notes/{id}` | Read one note and its Drive status. |
+| POST | `/api/notes/{id}/save-to-drive` | Save or retry a note with the mock Drive adapter and return the updated note. |
+
+Connect Drive using `POST /api/connections/drive` before saving a note. An
+upload attempts up to three saves per request. The note stays available when
+Drive reports `FAILED`, and a successful save returns the same mock file ID
+on repeat requests.

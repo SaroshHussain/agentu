@@ -5,6 +5,8 @@ import java.util.Objects;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
@@ -27,6 +29,11 @@ public class LectureNotes extends PersistentEntity {
     @Column(nullable = false)
     private Instant createdAt;
 
+    private String driveFileId;
+
+    @Enumerated(EnumType.STRING)
+    private DriveStatus driveStatus;
+
     protected LectureNotes() {
     }
 
@@ -46,5 +53,26 @@ public class LectureNotes extends PersistentEntity {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getDriveFileId() {
+        return driveFileId;
+    }
+
+    public DriveStatus getDriveStatus() {
+        return driveStatus == null ? DriveStatus.LOCAL : driveStatus;
+    }
+
+    public void markDriveSaved(String fileId) {
+        driveFileId = Objects.requireNonNull(fileId, "fileId");
+        driveStatus = DriveStatus.SAVED;
+    }
+
+    public void markDriveFailed() {
+        driveStatus = DriveStatus.FAILED;
+    }
+
+    public enum DriveStatus {
+        LOCAL, FAILED, SAVED
     }
 }

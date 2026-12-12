@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.agentu.common.persistence.AiTask;
 import com.agentu.common.persistence.TaskStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,10 +19,12 @@ class AiTaskStore {
 
     private final AiTaskRepository tasks;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
-    AiTaskStore(AiTaskRepository tasks, Clock clock) {
+    AiTaskStore(AiTaskRepository tasks, Clock clock, ApplicationEventPublisher events) {
         this.tasks = tasks;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional
@@ -44,7 +47,9 @@ class AiTaskStore {
 
     @Transactional
     public void complete(UUID id, String result) {
-        tasks.findById(id).orElseThrow().complete(result);
+        AiTask task = tasks.findById(id).orElseThrow();
+        task.complete(result);
+        events.publishEvent(new AiTaskCompletedEvent(id, task.getType(), result));
     }
 
     @Transactional

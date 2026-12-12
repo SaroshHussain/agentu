@@ -34,14 +34,11 @@ class AiTaskWorker {
         }
 
         AiTaskStore.Work task = claimed.get();
-        String result;
         try {
-            result = ai.run(task.type(), task.input());
+            tasks.complete(task.id(), ai.run(task.type(), task.input()));
         } catch (RuntimeException failure) {
             log.warn("AI task {} attempt failed ({})", task.id(), failure.getClass().getSimpleName());
             tasks.recordFailure(task.id());
-            return;
         }
-        tasks.complete(task.id(), result);
     }
 }
