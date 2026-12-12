@@ -1,6 +1,6 @@
 package com.agentu.ai;
 
-import java.util.Optional;
+import java.util.UUID;
 
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
@@ -15,6 +15,7 @@ class AiTaskWorker {
 
     private final AiTaskStore tasks;
     private final AIService ai;
+    private AttemptOutcome pendingWrite;
 
     AiTaskWorker(AiTaskStore tasks, AIService ai) {
         this.tasks = tasks;
@@ -28,20 +29,40 @@ class AiTaskWorker {
 
     @Scheduled(fixedDelayString = "${agentu.ai.poll-delay:250ms}", scheduler = "aiWorkerScheduler")
     void processNextTask() {
-        Optional<AiTaskStore.Work> claimed = tasks.claimNext();
-        if (claimed.isEmpty()) {
-            return;
+        if (pendingWrite == null) {
+            var claimed = tasks.claimNext();
+            if (claimed.isEmpty()) {
+                return;
+            }
+            pendingWrite = runAttempt(claimed.get());
         }
 
-        AiTaskStore.Work task = claimed.get();
-        String result;
         try {
-            result = ai.run(task.type(), task.input());
+            persistOutcome(pendingWrite);
+            pendingWrite = null;
+        } catch (RuntimeException failure) {
+            log.warn("Could not store AI task {} outcome ({}); will retry the write",
+                    pendingWrite.taskId(), failure.getClass().getSimpleName());
+        }
+    }
+
+    private AttemptOutcome runAttempt(AiTaskStore.Work task) {
+        try {
+            return new AttemptOutcome(task.id(), ai.run(task.type(), task.input()));
         } catch (RuntimeException failure) {
             log.warn("AI task {} attempt failed ({})", task.id(), failure.getClass().getSimpleName());
-            tasks.recordFailure(task.id());
-            return;
+            return new AttemptOutcome(task.id(), null);
         }
-        tasks.complete(task.id(), result);
+    }
+
+    private void persistOutcome(AttemptOutcome outcome) {
+        if (outcome.result() == null) {
+            tasks.recordFailure(outcome.taskId());
+        } else {
+            tasks.complete(outcome.taskId(), outcome.result());
+        }
+    }
+
+    private record AttemptOutcome(UUID taskId, String result) {
     }
 }
