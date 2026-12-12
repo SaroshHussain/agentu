@@ -3,6 +3,7 @@ package com.agentu.classroom;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -38,11 +39,18 @@ class MockClassroomAdapter implements ClassroomAdapter {
 
     @Override
     public InputStream openMaterial(UUID userId, String externalMaterialId) {
-        if (!"sample-material".equals(externalMaterialId)) {
-            throw new NoSuchElementException("Mock material content is unavailable");
+        var material = fetch(userId).materials().stream()
+                .filter(item -> item.externalId().equals(externalMaterialId))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Mock material content is unavailable"));
+        if ("sample-material".equals(externalMaterialId)) {
+            return new ByteArrayInputStream(
+                    "Cohesion relates the responsibilities within a module.".getBytes(StandardCharsets.UTF_8));
         }
-
-        return new ByteArrayInputStream(
-                "Cohesion relates the responsibilities within a module.".getBytes(StandardCharsets.UTF_8));
+        try {
+            return new ClassPathResource("mock/materials/" + material.fileName()).getInputStream();
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Mock material content could not be opened", exception);
+        }
     }
 }
