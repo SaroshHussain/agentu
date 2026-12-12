@@ -120,6 +120,20 @@ what is now available in the group chat.
 - `common.event` holds the immutable Observer events. Publish via
   `ApplicationEventPublisher` and subscribe with `@EventListener`. Use an
   after-commit transactional listener when it needs newly persisted data.
-- `AIService.run` returns sample text. `AIService.submit` returns a sample
-  tracking ID. M2 supplies task persistence, background processing, retries,
-  and the Factory and Strategy implementations.
+
+## AI task progress (M2)
+
+`AIService.run(type, input)` waits for a mock result for `NOTES`, `QUIZ`,
+`SOLVE`, or `JOB_EXTRACT`. `AIService.submit(type, input)` queues work for
+the current user and immediately returns the persisted task ID. Background
+features with a known user can call `submit(userId, type, input)`.
+
+Poll `GET /api/tasks/{id}` with the owner's AgentU bearer. The response includes
+`id`, `type`, `status`, `progressPercent`, `attempts`, `result`, and `error`.
+Poll while the status is `QUEUED` or `RUNNING`. A completed task is `DONE` with
+100% progress and a result. A task that exhausts three attempts, including the
+initial attempt, is `FAILED` with an error message. Task IDs owned by another
+user return 404.
+
+The single backend worker stores task state in H2. On restart it resumes
+queued tasks and requeues interrupted work that has attempts remaining.
