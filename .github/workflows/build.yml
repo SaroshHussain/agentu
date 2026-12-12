@@ -29,6 +29,27 @@ jobs:
           java-version: "25"
           cache: maven
 
+      - name: Cache Maven Wrapper distribution
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
+      - name: Initialize Maven Wrapper
+        env:
+          MVNW_VERBOSE: "true"
+        run: |
+          for attempt in 1 2 3; do
+            if timeout 45s ./mvnw -B --version; then
+              exit 0
+            fi
+            if (( attempt < 3 )); then
+              echo "Maven Wrapper setup failed on attempt $attempt. Retrying."
+              sleep "$((attempt * 5))"
+            fi
+          done
+          exit 1
+
       - name: Build and test
         run: ./mvnw -B clean verify
 
