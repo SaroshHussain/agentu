@@ -218,14 +218,17 @@ student to review.
 | GET | `/api/tasks/{id}` | Poll background status and progress. A new POST can retry a task that has exhausted its attempts. |
 | GET | `/api/assignments/{id}/draft` | Read the saved draft. Returns 404 until the draft is available. |
 
-The default profile uses the mock provider. To generate drafts with OpenAI,
-set `OPENAI_API_KEY` and `OPENAI_MODEL` in your environment and run:
+The default profile uses the mock provider. To generate drafts with Groq, set
+`GROQ_API_KEY` or `GROQ_API` in your environment or in the ignored root `.env`
+file. In that file, use an unquoted `KEY=value` entry. Start the `groq`
+profile from the repository root. The default model is `openai/gpt-oss-20b`.
+Set `GROQ_MODEL` to select another chat model.
 
 ```sh
-./mvnw spring-boot:run -Dspring-boot.run.profiles=openai
+./mvnw spring-boot:run -Dspring-boot.run.profiles=groq
 ```
 
 With that profile active, assignment instructions and attachment text are sent
-to the OpenAI Responses API to generate drafts. Other AI tasks continue to use
-the mock provider. Combine the `openai` and `google-oauth` profiles to use real
+to the Groq Chat Completions API. Other AI tasks continue to use the mock
+provider. Combine the `groq` and `google-oauth` profiles to use real
 Google sign-in in the same process.

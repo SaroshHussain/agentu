@@ -13,20 +13,18 @@ import tools.jackson.databind.ObjectMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class OpenAiDraftAdapterTest {
+class GroqDraftAdapterTest {
 
     @Test
-    void sendsAssignmentTextToResponsesAndRejectsIncompleteDrafts() throws Exception {
+    void sendsAssignmentTextToGroqAndRejectsIncompleteDrafts() throws Exception {
         var request = new AtomicReference<JsonNode>();
         var authorization = new AtomicReference<String>();
         var reply = new AtomicReference<>("""
-                {"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[
-                  {"type":"output_text","text":"Draft answer"},{"type":"output_text","text":"Step-by-step explanation"}
-                ]}]}
+                {"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"Draft answer\\nStep-by-step explanation"}}]}
                 """);
         var json = new ObjectMapper();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        server.createContext("/v1/responses", exchange -> {
+        server.createContext("/openai/v1/chat/completions", exchange -> {
             try (exchange) {
                 authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
                 request.set(json.readTree(exchange.getRequestBody().readAllBytes()));
@@ -38,22 +36,22 @@ class OpenAiDraftAdapterTest {
         });
         server.start();
         try {
-            var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/responses");
-            var adapter = new OpenAiDraftAdapter((type, prompt) -> "mock notes", "fixture-key", "fixture-model", endpoint);
+            var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/openai/v1/chat/completions");
+            var adapter = new GroqDraftAdapter((type, prompt) -> "mock notes", "fixture-key", "fixture-model", endpoint);
             assertThat(adapter.generate(TaskType.NOTES, "notes")).isEqualTo("mock notes");
             assertThat(request.get()).isNull();
 
             String prompt = "Assignment instructions\nAttachment text";
-            assertThat(adapter.generate(TaskType.SOLVE, prompt)).isEqualTo("Draft answer\n\nStep-by-step explanation");
+            assertThat(adapter.generate(TaskType.SOLVE, prompt)).isEqualTo("Draft answer\nStep-by-step explanation");
             assertThat(authorization.get()).isEqualTo("Bearer fixture-key");
             assertThat(request.get().path("model").asString()).isEqualTo("fixture-model");
-            assertThat(request.get().path("input").asString()).isEqualTo(prompt);
-            assertThat(request.get().path("store").asBoolean()).isFalse();
+            var message = request.get().path("messages").path(0);
+            assertThat(message.path("role").asString()).isEqualTo("user");
+            assertThat(message.path("content").asString()).isEqualTo(prompt);
+            assertThat(request.get().path("max_completion_tokens").asInt()).isEqualTo(4000);
 
             reply.set("""
-                    {"status":"incomplete","output":[{"type":"message","content":[
-                      {"type":"output_text","text":"Partial draft"}
-                    ]}]}
+                    {"choices":[{"finish_reason":"length","message":{"role":"assistant","content":"Partial draft"}}]}
                     """);
             assertThatThrownBy(() -> adapter.generate(TaskType.SOLVE, prompt)).isInstanceOf(IllegalStateException.class);
         } finally {

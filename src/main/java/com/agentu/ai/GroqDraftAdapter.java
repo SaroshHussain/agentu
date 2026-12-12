@@ -3,7 +3,7 @@ package com.agentu.ai;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
-import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,10 +19,10 @@ import tools.jackson.databind.JsonNode;
 
 @Component
 @Primary
-@Profile("openai")
-class OpenAiDraftAdapter implements LLMAdapter {
+@Profile("groq")
+class GroqDraftAdapter implements LLMAdapter {
 
-    private static final URI RESPONSES = URI.create("https://api.openai.com/v1/responses");
+    private static final URI CHAT_COMPLETIONS = URI.create("https://api.groq.com/openai/v1/chat/completions");
 
     private final LLMAdapter mock;
     private final String model;
@@ -30,14 +30,14 @@ class OpenAiDraftAdapter implements LLMAdapter {
     private final URI endpoint;
 
     @Autowired
-    OpenAiDraftAdapter(MockLLMAdapter mock, @Value("${OPENAI_API_KEY:}") String key,
-                       @Value("${OPENAI_MODEL:}") String model) {
-        this(mock, key, model, RESPONSES);
+    GroqDraftAdapter(MockLLMAdapter mock, @Value("${GROQ_API_KEY:${GROQ_API:}}") String key,
+                       @Value("${GROQ_MODEL:openai/gpt-oss-20b}") String model) {
+        this(mock, key, model, CHAT_COMPLETIONS);
     }
 
-    OpenAiDraftAdapter(LLMAdapter mock, String key, String model, URI endpoint) {
+    GroqDraftAdapter(LLMAdapter mock, String key, String model, URI endpoint) {
         if (key.isBlank() || model.isBlank()) {
-            throw new IllegalStateException("The openai profile requires OPENAI_API_KEY and OPENAI_MODEL");
+            throw new IllegalStateException("The groq profile requires GROQ_API_KEY or GROQ_API and a nonblank model");
         }
         this.mock = mock;
         this.model = model;
@@ -57,35 +57,27 @@ class OpenAiDraftAdapter implements LLMAdapter {
         JsonNode reply;
         try {
             reply = http.post().uri(endpoint).contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("model", model, "input", prompt, "store", false, "max_output_tokens", 4000))
+                    .body(Map.of("model", model, "messages", List.of(Map.of("role", "user", "content", prompt)),
+                            "max_completion_tokens", 4000))
                     .retrieve().body(JsonNode.class);
         } catch (RestClientException exception) {
-            throw new IllegalStateException("OpenAI draft request failed");
+            throw new IllegalStateException("Groq draft request failed");
         }
         return completedText(reply);
     }
 
     private String completedText(JsonNode reply) {
-        if (reply == null || !"completed".equals(reply.path("status").asString(""))) {
-            throw new IllegalStateException("OpenAI did not complete the draft");
+        if (reply == null) {
+            throw new IllegalStateException("Groq returned no draft");
         }
-        var parts = new ArrayList<String>();
-        for (var output : reply.path("output")) {
-            if (!"message".equals(output.path("type").asString(""))) {
-                continue;
-            }
-            for (var content : output.path("content")) {
-                if ("output_text".equals(content.path("type").asString(""))) {
-                    String text = content.path("text").asString("");
-                    if (!text.isBlank()) {
-                        parts.add(text);
-                    }
-                }
-            }
+        var choice = reply.path("choices").path(0);
+        if (!"stop".equals(choice.path("finish_reason").asString(""))) {
+            throw new IllegalStateException("Groq did not complete the draft");
         }
-        if (parts.isEmpty()) {
-            throw new IllegalStateException("OpenAI returned no draft text");
+        String draft = choice.path("message").path("content").asString("");
+        if (draft.isBlank()) {
+            throw new IllegalStateException("Groq returned no draft text");
         }
-        return String.join("\n\n", parts);
+        return draft;
     }
 }
