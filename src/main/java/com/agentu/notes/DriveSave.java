@@ -14,6 +14,7 @@ class DriveSave {
     private UUID notesId;
 
     private String fileId;
+    private Boolean pdfSaved;
 
     protected DriveSave() {
     }
@@ -26,7 +27,12 @@ class DriveSave {
         return fileId;
     }
 
+    boolean pdfSaved() {
+        return Boolean.TRUE.equals(pdfSaved);
+    }
+
     void markSaved(String fileId) {
         this.fileId = fileId;
+        pdfSaved = true;
     }
 }

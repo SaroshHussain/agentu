@@ -30,6 +30,7 @@ public class GoogleWorkspaceAccess {
     public static final String PREFIX = "https://www.googleapis.com/auth/";
     public static final String CLASSROOM_COURSES = PREFIX + "classroom.courses.readonly";
     public static final String CLASSROOM_WORK = PREFIX + "classroom.coursework.me.readonly";
+    public static final String CLASSROOM_SUBMISSIONS = PREFIX + "classroom.student-submissions.me.readonly";
     public static final String CLASSROOM_MATERIALS = PREFIX + "classroom.courseworkmaterials.readonly";
     public static final String CLASSROOM_ANNOUNCEMENTS = PREFIX + "classroom.announcements.readonly";
     public static final String GMAIL_READ = PREFIX + "gmail.readonly";
@@ -57,9 +58,10 @@ public class GoogleWorkspaceAccess {
             }
             grant.tokens = tokens;
             grant.disabled.clear();
-            log.info("Google Classroom permissions granted: courses={}, coursework={}, materials={}, announcements={}",
+            log.info("Google Classroom permissions granted: courses={}, coursework={}, materials={}, announcements={}, studentSubmissions={}",
                     tokens.scope().contains(CLASSROOM_COURSES), tokens.scope().contains(CLASSROOM_WORK),
-                    tokens.scope().contains(CLASSROOM_MATERIALS), tokens.scope().contains(CLASSROOM_ANNOUNCEMENTS));
+                    tokens.scope().contains(CLASSROOM_MATERIALS), tokens.scope().contains(CLASSROOM_ANNOUNCEMENTS),
+                    tokens.scope().contains(CLASSROOM_SUBMISSIONS));
         }
     }
 
@@ -177,7 +179,8 @@ public class GoogleWorkspaceAccess {
         }
         var scope = grant.tokens.scope();
         return switch (service) {
-            case CLASSROOM -> scope.containsAll(Set.of(CLASSROOM_COURSES, CLASSROOM_WORK));
+            case CLASSROOM -> scope.contains(CLASSROOM_COURSES)
+                    && (scope.contains(CLASSROOM_WORK) || scope.contains(CLASSROOM_SUBMISSIONS));
             case GMAIL -> scope.contains(GMAIL_READ);
             case DRIVE -> scope.contains(DRIVE_FILE);
         };

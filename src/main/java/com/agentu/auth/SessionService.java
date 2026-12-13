@@ -59,7 +59,7 @@ class SessionService {
         if (google != null) {
             google.accept(user.getId(), identity.tokens());
         }
-        SessionStore.Issued issued = sessions.issue(user.getId());
+        SessionStore.Issued issued = sessions.issue(user.getId(), identity.photoUrl());
 
         log.info("Signed in user {}", user.getId());
         return new AuthDtos.SessionResponse(
@@ -67,7 +67,7 @@ class SessionService {
                 issued.expiresAt(),
                 user.getId().toString(),
                 user.getEmail(),
-                user.getDisplayName(), grantedScopes(user.getId()));
+                user.getDisplayName(), identity.photoUrl(), grantedScopes(user.getId()));
     }
 
     List<String> grantedScopes(UUID userId) {

@@ -130,7 +130,9 @@ class RealGoogleIdentityVerifier implements GoogleIdentityVerifier {
             name = email.substring(0, at);
         }
         int length = Math.min(name.codePointCount(0, name.length()), 80);
-        return new Identity("google:" + subject, email, name.substring(0, name.offsetByCodePoints(0, length)));
+        String picture = text(claims, "picture");
+        return new Identity("google:" + subject, email, name.substring(0, name.offsetByCodePoints(0, length)),
+                picture.isBlank() ? null : picture, null);
     }
 
     private static String text(Map<String, Object> claims, String key) {

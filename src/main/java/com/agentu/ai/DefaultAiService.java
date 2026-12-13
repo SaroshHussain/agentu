@@ -14,12 +14,15 @@ class DefaultAiService implements AIService {
     private final AiTaskStore tasks;
     private final TaskStrategyFactory strategies;
     private final LLMAdapter llm;
+    private final AssignmentSolutionPrompt assignmentSolutions;
 
-    DefaultAiService(CurrentUser currentUser, AiTaskStore tasks, TaskStrategyFactory strategies, LLMAdapter llm) {
+    DefaultAiService(CurrentUser currentUser, AiTaskStore tasks, TaskStrategyFactory strategies, LLMAdapter llm,
+                     AssignmentSolutionPrompt assignmentSolutions) {
         this.currentUser = currentUser;
         this.tasks = tasks;
         this.strategies = strategies;
         this.llm = llm;
+        this.assignmentSolutions = assignmentSolutions;
     }
 
     @Override
@@ -38,7 +41,18 @@ class DefaultAiService implements AIService {
 
     @Override
     public String run(TaskType type, String input) {
-        String prompt = strategies.forType(type).prompt(Objects.requireNonNull(input, "input"));
+        return run(null, type, input);
+    }
+
+    @Override
+    public String run(UUID ownerId, TaskType type, String input) {
+        Objects.requireNonNull(input, "input");
+        if (type == TaskType.SOLVE && input.startsWith(AssignmentSolutionPrompt.PREFIX)) {
+            UUID assignmentId = UUID.fromString(input.substring(AssignmentSolutionPrompt.PREFIX.length()));
+            return Objects.requireNonNull(llm.generateAssignmentSolution(assignmentSolutions.prompt(ownerId, assignmentId)),
+                    "AI response");
+        }
+        String prompt = strategies.forType(type).prompt(input);
         return Objects.requireNonNull(llm.generate(type, prompt), "AI response");
     }
 }

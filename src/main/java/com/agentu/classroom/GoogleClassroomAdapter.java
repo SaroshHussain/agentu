@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Function;
 
+import com.agentu.assignment.AssignmentAttachment;
 import com.agentu.common.persistence.AssignmentStatus;
 import com.agentu.common.persistence.ConnectionService;
 import com.agentu.google.GoogleWorkspaceApi;
@@ -66,12 +67,13 @@ class GoogleClassroomAdapter implements ClassroomAdapter {
         var courses = new ArrayList<Course>();
         var assignments = new ArrayList<Assignment>();
         for (JsonNode course : google.list(userId, CLASSROOM, "courses",
-                page(COURSES + "?courseStates=ACTIVE&courseStates=ARCHIVED&studentId=me"))) {
+                page(COURSES + "?courseStates=ACTIVE&studentId=me"))) {
             courses.add(new Course(course.path("id").asText(), column(course.path("name").asText())));
         }
 
         var materials = new ArrayList<Material>();
-        boolean readWork = google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_WORK);
+        boolean readWork = google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_WORK)
+                || google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_SUBMISSIONS);
         boolean readMaterials = google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_MATERIALS);
         boolean readAnnouncements = google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_ANNOUNCEMENTS);
         var fetches = new ArrayList<CompletableFuture<CourseData>>();
@@ -107,10 +109,11 @@ class GoogleClassroomAdapter implements ClassroomAdapter {
             for (JsonNode work : google.list(userId, CLASSROOM, "courseWork",
                     page(COURSES + "/{course}/courseWork?courseWorkStates=PUBLISHED", id))) {
                 String workId = work.path("id").asText();
+                collectAttachments(userId, id, "work:" + workId, work.path("title").asText(), work, courseMaterials);
                 assignments.add(new Assignment(workId, id, column(work.path("title").asText()),
                         work.path("description").asText(""), null, deadline(work),
-                        submitted.contains(workId) ? AssignmentStatus.SUBMITTED : AssignmentStatus.PENDING));
-                collectAttachments(userId, id, "work:" + workId, work.path("title").asText(), work, courseMaterials);
+                        submitted.contains(workId) ? AssignmentStatus.SUBMITTED : AssignmentStatus.PENDING,
+                        assignmentAttachments(work, courseMaterials), work.path("alternateLink").asText(null)));
             }
         }
         if (readMaterials) {
@@ -166,6 +169,33 @@ class GoogleClassroomAdapter implements ClassroomAdapter {
                     column(name.isBlank() ? "Class attachment" : name),
                     type == null || type.isBlank() ? "application/octet-stream" : type, lecture));
         }
+    }
+
+    private List<AssignmentAttachment> assignmentAttachments(JsonNode work, Map<String, Material> materials) {
+        var attachments = new ArrayList<AssignmentAttachment>();
+        for (JsonNode item : work.path("materials")) {
+            JsonNode drive = item.path("driveFile").path("driveFile");
+            String id = drive.path("id").asText("");
+            Material material = materials.get(id);
+            if (material != null) {
+                String url = drive.path("alternateLink").asText("");
+                if (url.isBlank()) {
+                    url = UriComponentsBuilder.fromUriString("https://drive.google.com/open")
+                            .queryParam("id", "{id}").encode().buildAndExpand(id).toUriString();
+                }
+                attachments.add(new AssignmentAttachment(material.fileName(), material.contentType(), url, id));
+            } else {
+                for (String kind : List.of("link", "youtubeVideo", "form")) {
+                    JsonNode link = item.path(kind);
+                    String url = link.path("url").asText(link.path("alternateLink").asText(""));
+                    if (!url.isBlank()) {
+                        attachments.add(new AssignmentAttachment(link.path("title").asText(kind), kind, url, null));
+                        break;
+                    }
+                }
+            }
+        }
+        return attachments;
     }
 
     private String driveMimeType(UUID user, String id) {

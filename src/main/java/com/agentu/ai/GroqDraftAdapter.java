@@ -93,6 +93,11 @@ class GroqDraftAdapter implements LLMAdapter {
         return type == TaskType.NOTES ? generateNotes(prompt) : requestText(prompt, 4000);
     }
 
+    @Override
+    public String generateAssignmentSolution(String prompt) {
+        return requestText(prompt, 6000);
+    }
+
     private String generateNotes(String prompt) {
         int marker = prompt.indexOf(LECTURE_MARKER);
         int start = marker < 0 ? 0 : marker + LECTURE_MARKER.length();

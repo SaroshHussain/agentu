@@ -8,11 +8,27 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: google-oauth
       AGENTU_DB_PATH: /var/lib/agentu/agentu-google
+      AGENTU_REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
     command: ["--agentu.auth.google.credentials-file=/run/secrets/google-web-oauth"]
     secrets:
       - google-web-oauth
     volumes:
       - database:/var/lib/agentu
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
+    volumes:
+      - classroom-cache:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
 
 secrets:
   google-web-oauth:
@@ -20,3 +36,4 @@ secrets:
 
 volumes:
   database:
+  classroom-cache:

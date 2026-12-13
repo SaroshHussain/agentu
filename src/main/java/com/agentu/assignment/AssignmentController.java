@@ -40,14 +40,14 @@ class AssignmentController {
         var now = clock.instant();
         return assignments.list(userId()).stream()
                 .filter(item -> courseId == null || courseId.equals(item.courseId()))
-                .map(item -> view(item, now))
+                .map(item -> view(new AssignmentQuery.Source(item, List.of(), null), now))
                 .filter(item -> filter == null || filter == item.status())
                 .toList();
     }
 
     @GetMapping("/{id}")
     AssignmentView find(@PathVariable UUID id) {
-        return assignments.findById(userId(), id)
+        return assignments.source(userId(), id)
                 .map(item -> view(item, clock.instant()))
                 .orElseThrow(() -> new AssignmentApiException(HttpStatus.NOT_FOUND, "NOT_FOUND",
                         "Assignment was not found"));
@@ -99,13 +99,21 @@ class AssignmentController {
                 .id();
     }
 
-    private AssignmentView view(AssignmentQuery.Details item, Instant now) {
+    private AssignmentView view(AssignmentQuery.Source source, Instant now) {
+        var item = source.details();
+        var attachments = source.attachments().stream()
+                .map(file -> new AttachmentView(file.title(), file.contentType(), file.url())).toList();
         return new AssignmentView(item.id(), item.courseId(), item.title(), item.instructions(),
-                item.attachmentText(), item.dueAt(), AssignmentDeadline.classify(item.status(), item.dueAt(), now));
+                item.attachmentText(), item.dueAt(), AssignmentDeadline.classify(item.status(), item.dueAt(), now),
+                source.classroomUrl(), attachments);
     }
 
     record AssignmentView(UUID id, UUID courseId, String title, String instructions,
-                          String attachmentText, Instant dueAt, AssignmentDeadline status) {
+                          String attachmentText, Instant dueAt, AssignmentDeadline status,
+                          String classroomUrl, List<AttachmentView> attachments) {
+    }
+
+    record AttachmentView(String title, String contentType, String url) {
     }
 
     record WeeklySummary(Instant weekStart, Instant weekEndExclusive, int total,

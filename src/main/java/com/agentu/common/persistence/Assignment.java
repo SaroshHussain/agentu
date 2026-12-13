@@ -35,6 +35,12 @@ public class Assignment extends PersistentEntity {
     @Lob
     private String attachmentText;
 
+    @Lob
+    private String attachmentsJson;
+
+    @Column(length = 2048)
+    private String classroomUrl;
+
     private Instant dueAt;
 
     @Enumerated(EnumType.STRING)
@@ -60,6 +66,19 @@ public class Assignment extends PersistentEntity {
         this.attachmentText = attachmentText;
         this.dueAt = dueAt;
         this.status = Objects.requireNonNull(status, "status");
+    }
+
+    public void setSourceDetails(String attachmentsJson, String classroomUrl) {
+        this.attachmentsJson = attachmentsJson;
+        this.classroomUrl = classroomUrl;
+    }
+
+    public String getAttachmentsJson() {
+        return attachmentsJson;
+    }
+
+    public String getClassroomUrl() {
+        return classroomUrl;
     }
 
     public Course getCourse() {

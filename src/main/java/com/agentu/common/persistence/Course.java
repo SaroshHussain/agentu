@@ -24,6 +24,8 @@ public class Course extends PersistentEntity {
     @Column(nullable = false)
     private String title;
 
+    private Boolean active;
+
     protected Course() {
     }
 
@@ -31,6 +33,11 @@ public class Course extends PersistentEntity {
         this.user = Objects.requireNonNull(user, "user");
         this.externalId = Objects.requireNonNull(externalId, "externalId");
         this.title = Objects.requireNonNull(title, "title");
+        this.active = true;
+    }
+
+    public boolean isActive() {
+        return !Boolean.FALSE.equals(active);
     }
 
     public UserAccount getUser() {

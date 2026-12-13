@@ -46,16 +46,17 @@ public class DashboardController {
 
     @GetMapping("/api/dashboard")
     public DashboardView dashboard() {
-        UUID userId = currentUser.current()
-                .orElseThrow(() -> new InvalidSessionException("A valid bearer session is required"))
-                .id();
-        ClassroomDashboardCache.Snapshot classroom = classroomCache.get(userId).orElseGet(() -> {
+        var profile = currentUser.current()
+                .orElseThrow(() -> new InvalidSessionException("A valid bearer session is required"));
+        UUID userId = profile.id();
+        Instant refreshedAt = profile.classroomSyncedAt();
+        ClassroomDashboardCache.Snapshot classroom = classroomCache.get(userId, refreshedAt).orElseGet(() -> {
             List<CourseView> courseViews = database.createQuery("""
                     select c from Course c where c.user.id = :user order by c.title, c.id
                     """, Course.class)
                     .setParameter("user", userId)
                     .getResultList().stream()
-                    .map(course -> new CourseView(course.getId(), course.getTitle()))
+                    .map(course -> new CourseView(course.getId(), course.getTitle(), course.isActive()))
                     .toList();
             List<MaterialView> materialViews = database.createQuery("""
                     select m from CourseMaterial m join fetch m.course c
@@ -72,7 +73,7 @@ public class DashboardController {
                             item.status() == AssignmentStatus.SUBMITTED))
                     .toList();
             var snapshot = new ClassroomDashboardCache.Snapshot(
-                    classroomCache.lastSuccessfulSync(userId), courseViews, assignmentViews, materialViews);
+                    refreshedAt, courseViews, assignmentViews, materialViews);
             classroomCache.put(userId, snapshot);
             return snapshot;
         });
@@ -87,9 +88,11 @@ public class DashboardController {
 
     public NoteView noteView(NotesQuery.Details note) {
         NotesDriveService.SaveStatus save = drive.status(note.id());
+        boolean inDrive = (save.status() == NotesDriveService.Status.SAVED
+                || save.status() == NotesDriveService.Status.LEGACY_TEXT) && !isDemoFile(save.fileId());
         String driveStatus = save.status() == NotesDriveService.Status.FAILED ? "FAILED"
-                : save.status() == NotesDriveService.Status.SAVED && !isDemoFile(save.fileId()) ? "SAVED" : "LOCAL";
-        String driveUrl = "SAVED".equals(driveStatus)
+                : inDrive ? save.status().name() : "LOCAL";
+        String driveUrl = inDrive
                 ? "https://drive.google.com/open?id=" + URLEncoder.encode(save.fileId(), StandardCharsets.UTF_8)
                 : null;
         CourseMaterial material = database.find(CourseMaterial.class, note.materialId());
@@ -114,7 +117,10 @@ public class DashboardController {
             String summary, String skills, String originalEmail, String applyUrl) {
     }
 
-    public record CourseView(UUID id, String name) {
+    public record CourseView(UUID id, String name, boolean active) {
+        public CourseView(UUID id, String name) {
+            this(id, name, true);
+        }
     }
 
     public record AssignmentView(UUID id, String title, UUID courseId, Instant dueAt, boolean submitted) {

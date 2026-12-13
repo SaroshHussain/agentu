@@ -17,7 +17,7 @@ import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.stereotype.Component;
 
 @Component
-class LectureTextExtractor {
+public class LectureTextExtractor {
 
     private static final String PDF = "application/pdf";
     private static final String DOCX =
@@ -29,12 +29,12 @@ class LectureTextExtractor {
     private static final Set<String> TEXT_TYPES = Set.of("text/plain", "text/csv", "text/markdown");
     private static final int MAX_CHARS = 120_000;
 
-    boolean supports(String contentType) {
+    public boolean supports(String contentType) {
         return PDF.equals(contentType) || DOCX.equals(contentType) || PPTX.equals(contentType)
                 || XLSX.equals(contentType) || TEXT_TYPES.contains(contentType);
     }
 
-    String extract(String contentType, InputStream source) {
+    public String extract(String contentType, InputStream source) {
         if (!supports(contentType)) {
             throw new IllegalArgumentException("Unsupported lecture file format. Use PDF, DOCX, PPTX, XLSX, or a text file.");
         }

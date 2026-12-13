@@ -84,6 +84,10 @@ public class AiTask extends PersistentEntity {
         status = TaskStatus.FAILED;
     }
 
+    public UUID getOwnerId() {
+        return ownerId;
+    }
+
     public TaskType getType() {
         return type;
     }

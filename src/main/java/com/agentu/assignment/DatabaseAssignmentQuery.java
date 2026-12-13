@@ -11,6 +11,8 @@ import com.agentu.common.sample.SampleIds;
 import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Repository
 @Transactional(readOnly = true)
@@ -23,9 +25,11 @@ class DatabaseAssignmentQuery implements AssignmentQuery {
             Instant.parse("2030-01-12T12:00:00Z"), AssignmentStatus.PENDING);
 
     private final EntityManager database;
+    private final ObjectMapper json;
 
-    DatabaseAssignmentQuery(EntityManager database) {
+    DatabaseAssignmentQuery(EntityManager database, ObjectMapper json) {
         this.database = database;
+        this.json = json;
     }
 
     @Override
@@ -35,7 +39,7 @@ class DatabaseAssignmentQuery implements AssignmentQuery {
         }
         return database.createQuery("""
                 select a from Assignment a join fetch a.course c
-                where c.user.id = :user order by a.dueAt asc nulls last, a.title, a.id
+                where c.user.id = :user and (c.active = true or c.active is null) order by a.dueAt asc nulls last, a.title, a.id
                 """, Assignment.class)
                 .setParameter("user", userId)
                 .getResultList().stream()
@@ -48,6 +52,33 @@ class DatabaseAssignmentQuery implements AssignmentQuery {
         if (SampleIds.USER.equals(userId)) {
             return Optional.of(SAMPLE).filter(item -> item.id().equals(assignmentId));
         }
+        return load(userId, assignmentId).map(DatabaseAssignmentQuery::details);
+    }
+
+    @Override
+    public Optional<Source> source(UUID userId, UUID assignmentId) {
+        return load(userId, assignmentId).map(assignment -> new Source(details(assignment),
+                assignment.getAttachmentsJson() == null ? legacyAttachments(assignment)
+                        : json.readValue(assignment.getAttachmentsJson(), new TypeReference<List<AssignmentAttachment>>() {}),
+                assignment.getClassroomUrl()));
+    }
+
+    private List<AssignmentAttachment> legacyAttachments(Assignment assignment) {
+        // Snapshots imported before attachment metadata was stored retain a source post key.
+        return database.createQuery("""
+                select m from CourseMaterial m where m.course.id = :course and m.lectureKey = :post
+                order by m.fileName, m.id
+                """, com.agentu.common.persistence.CourseMaterial.class)
+                .setParameter("course", assignment.getCourse().getId())
+                .setParameter("post", "work:" + assignment.getExternalId())
+                .getResultList().stream()
+                .map(m -> new AssignmentAttachment(m.getFileName(), m.getContentType(),
+                        "https://drive.google.com/open?id=" + java.net.URLEncoder.encode(m.getExternalId(),
+                                java.nio.charset.StandardCharsets.UTF_8), m.getExternalId()))
+                .toList();
+    }
+
+    private Optional<Assignment> load(UUID userId, UUID assignmentId) {
         var assignment = database.createQuery("""
                 select a from Assignment a join fetch a.course c
                 where c.user.id = :user and a.id = :id
@@ -55,7 +86,7 @@ class DatabaseAssignmentQuery implements AssignmentQuery {
                 .setParameter("user", userId)
                 .setParameter("id", assignmentId)
                 .getSingleResultOrNull();
-        return Optional.ofNullable(assignment).map(DatabaseAssignmentQuery::details);
+        return Optional.ofNullable(assignment);
     }
 
     private static Details details(Assignment assignment) {
