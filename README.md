@@ -178,7 +178,10 @@ student.
 Both switches default to off. Turning `deadlineRemindersEnabled` on makes the
 existing thirty-minute Classroom scheduler record one reminder per assignment
 that enters the next twenty-four hours; the reminder then appears in
-`GET /api/notifications`. A listener runs after the producing transaction
+`GET /api/notifications`. Auto-sync imports assignments and lets the existing
+M4 automation queue drafts for them; with the `groq` profile active, assignment
+text is sent to Groq. Turning the switch off stops future scheduler runs, not
+drafts already queued. A listener runs after the producing transaction
 commits, so a repeated Gmail sync or an event redelivery cannot duplicate a
 message. The mark-read route is an additive extension over the three routes in
 the team plan.
