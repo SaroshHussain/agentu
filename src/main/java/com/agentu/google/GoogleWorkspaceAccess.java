@@ -11,6 +11,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.agentu.auth.ApiException;
 import com.agentu.common.persistence.ConnectionService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
@@ -23,10 +25,13 @@ import tools.jackson.databind.JsonNode;
 /** Server-side grants, scoped to the verified AgentU account and held for the life of this process. */
 public class GoogleWorkspaceAccess {
 
+    private static final Logger log = LoggerFactory.getLogger(GoogleWorkspaceAccess.class);
+
     public static final String PREFIX = "https://www.googleapis.com/auth/";
     public static final String CLASSROOM_COURSES = PREFIX + "classroom.courses.readonly";
     public static final String CLASSROOM_WORK = PREFIX + "classroom.coursework.me.readonly";
     public static final String CLASSROOM_MATERIALS = PREFIX + "classroom.courseworkmaterials.readonly";
+    public static final String CLASSROOM_ANNOUNCEMENTS = PREFIX + "classroom.announcements.readonly";
     public static final String GMAIL_READ = PREFIX + "gmail.readonly";
     public static final String DRIVE_FILE = PREFIX + "drive.file";
     public static final String DRIVE_READ = PREFIX + "drive.readonly";
@@ -52,6 +57,9 @@ public class GoogleWorkspaceAccess {
             }
             grant.tokens = tokens;
             grant.disabled.clear();
+            log.info("Google Classroom permissions granted: courses={}, coursework={}, materials={}, announcements={}",
+                    tokens.scope().contains(CLASSROOM_COURSES), tokens.scope().contains(CLASSROOM_WORK),
+                    tokens.scope().contains(CLASSROOM_MATERIALS), tokens.scope().contains(CLASSROOM_ANNOUNCEMENTS));
         }
     }
 
@@ -154,7 +162,10 @@ public class GoogleWorkspaceAccess {
     }
 
     private static void requireAccess(Grant grant, ConnectionService service, String[] extraScopes) {
-        if (!authorized(grant, service) || grant.disabled.contains(service)
+        boolean allowed = service == ConnectionService.CLASSROOM
+                ? grant.tokens != null && grant.tokens.scope().contains(CLASSROOM_COURSES)
+                : authorized(grant, service);
+        if (!allowed || grant.disabled.contains(service)
                 || !grant.tokens.scope().containsAll(Arrays.asList(extraScopes))) {
             throw new PermissionRequired();
         }
@@ -166,7 +177,7 @@ public class GoogleWorkspaceAccess {
         }
         var scope = grant.tokens.scope();
         return switch (service) {
-            case CLASSROOM -> scope.containsAll(Set.of(CLASSROOM_COURSES, CLASSROOM_WORK, CLASSROOM_MATERIALS));
+            case CLASSROOM -> scope.containsAll(Set.of(CLASSROOM_COURSES, CLASSROOM_WORK));
             case GMAIL -> scope.contains(GMAIL_READ);
             case DRIVE -> scope.contains(DRIVE_FILE);
         };

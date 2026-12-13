@@ -106,7 +106,7 @@ class NotesGenerationService {
     private UUID submit(UUID userId, CourseMaterial material) {
         if (!extractor.supports(material.getContentType())) {
             throw new MaterialException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MATERIAL",
-                    "Unsupported lecture file format. Use PDF, DOCX or PPTX.");
+                    "Unsupported lecture file format. Use PDF, DOCX, PPTX, XLSX, or a text file.");
         }
 
         String text;

@@ -125,12 +125,14 @@ class ClassroomSyncService {
 
     private UUID saveMaterial(Course course, ClassroomAdapter.Material source) {
         int matched = database.createQuery("""
-                update CourseMaterial m set m.title = :title, m.fileName = :fileName, m.contentType = :contentType
+                update CourseMaterial m set m.title = :title, m.fileName = :fileName, m.contentType = :contentType,
+                    m.lectureKey = :lectureKey
                 where m.course.id = :course and m.externalId = :externalId
                 """)
                 .setParameter("title", source.title())
                 .setParameter("fileName", source.fileName())
                 .setParameter("contentType", source.contentType())
+                .setParameter("lectureKey", source.lectureKey())
                 .setParameter("course", course.getId())
                 .setParameter("externalId", source.externalId())
                 .executeUpdate();
@@ -138,7 +140,7 @@ class ClassroomSyncService {
             return null;
         }
         var material = new CourseMaterial(course, source.externalId(), source.title(),
-                source.fileName(), source.contentType());
+                source.fileName(), source.contentType(), source.lectureKey());
         database.persist(material);
         return material.getId();
     }

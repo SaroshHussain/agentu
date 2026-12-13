@@ -27,6 +27,10 @@ public class GoogleWorkspaceApi {
         this.http = googleWorkspaceHttp;
     }
 
+    public boolean hasScope(UUID user, String scope) {
+        return access.scopes(user).contains(scope);
+    }
+
     public List<JsonNode> list(UUID user, ConnectionService service, String field, Function<String, URI> page) {
         List<JsonNode> items = new ArrayList<>();
         String next = "";

@@ -60,7 +60,7 @@ public class DashboardController {
                 .setParameter("user", userId)
                 .getResultList().stream()
                 .map(material -> new MaterialView(material.getId(), material.getCourse().getId(),
-                        material.getFileName(), material.getContentType(), material.getTitle()))
+                        material.getFileName(), material.getContentType(), material.getTitle(), material.getLectureKey()))
                 .toList();
         List<JobView> jobViews = jobs.list(userId).stream()
                 .map(job -> new JobView(job.id(), job.role(), job.company(), job.location(), job.employmentType(),
@@ -81,7 +81,9 @@ public class DashboardController {
         String driveUrl = "SAVED".equals(driveStatus)
                 ? "https://drive.google.com/open?id=" + URLEncoder.encode(save.fileId(), StandardCharsets.UTF_8)
                 : null;
-        return new NoteView(note.id(), note.title(), note.courseId(), note.title(), note.createdAt(),
+        CourseMaterial material = database.find(CourseMaterial.class, note.materialId());
+        String source = material == null ? note.title() : material.getFileName();
+        return new NoteView(note.id(), note.title(), note.courseId(), note.materialId(), source, note.createdAt(),
                 NotesContent.sections(note.content()), driveStatus, driveUrl);
     }
 
@@ -107,10 +109,10 @@ public class DashboardController {
     public record AssignmentView(UUID id, String title, UUID courseId, Instant dueAt, boolean submitted) {
     }
 
-    public record MaterialView(UUID id, UUID courseId, String fileName, String mimeType, String title) {
+    public record MaterialView(UUID id, UUID courseId, String fileName, String mimeType, String title, String lectureKey) {
     }
 
-    public record NoteView(UUID id, String title, UUID courseId, String sourceFile, Instant createdAt,
+    public record NoteView(UUID id, String title, UUID courseId, UUID materialId, String sourceFile, Instant createdAt,
             NotesContent.Sections content, String driveStatus, String driveUrl) {
     }
 }

@@ -19,6 +19,10 @@ import java.util.function.Function;
 import com.agentu.common.persistence.AssignmentStatus;
 import com.agentu.common.persistence.ConnectionService;
 import com.agentu.google.GoogleWorkspaceApi;
+import com.agentu.google.GoogleWorkspaceAccess;
+import com.agentu.google.GoogleWorkspaceException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -27,13 +31,20 @@ import tools.jackson.databind.JsonNode;
 @Component
 @Profile("google-oauth")
 class GoogleClassroomAdapter implements ClassroomAdapter {
+    private static final Logger log = LoggerFactory.getLogger(GoogleClassroomAdapter.class);
     private static final String COURSES = "https://classroom.googleapis.com/v1/courses";
     private static final String FILES = "https://www.googleapis.com/drive/v3/files";
     private static final ConnectionService CLASSROOM = ConnectionService.CLASSROOM;
+    private static final String PDF = "application/pdf";
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     private static final Map<String, String> TYPES = Map.of(
-            "pdf", "application/pdf",
+            "pdf", PDF, "xlsx", XLSX, "txt", "text/plain", "md", "text/markdown", "csv", "text/csv",
             "docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    private static final Map<String, String> EXPORT_TYPES = Map.of(
+            "application/vnd.google-apps.document", "text/plain",
+            "application/vnd.google-apps.presentation", PDF,
+            "application/vnd.google-apps.spreadsheet", XLSX);
 
     private final GoogleWorkspaceApi google;
 
@@ -46,29 +57,47 @@ class GoogleClassroomAdapter implements ClassroomAdapter {
         var courses = new ArrayList<Course>();
         var assignments = new ArrayList<Assignment>();
         for (JsonNode course : google.list(userId, CLASSROOM, "courses",
-                page(COURSES + "?courseStates=ACTIVE&studentId=me"))) {
+                page(COURSES + "?courseStates=ACTIVE&courseStates=ARCHIVED&studentId=me"))) {
             courses.add(new Course(course.path("id").asText(), column(course.path("name").asText())));
         }
 
         var materials = new ArrayList<Material>();
+        boolean readWork = google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_WORK);
+        boolean readMaterials = google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_MATERIALS);
+        boolean readAnnouncements = google.hasScope(userId, GoogleWorkspaceAccess.CLASSROOM_ANNOUNCEMENTS);
         for (Course course : courses) {
             String id = course.externalId();
-            Set<String> submitted = submittedWork(userId, id);
             var courseMaterials = new LinkedHashMap<String, Material>();
-            for (JsonNode work : google.list(userId, CLASSROOM, "courseWork",
-                    page(COURSES + "/{course}/courseWork?courseWorkStates=PUBLISHED", id))) {
-                String workId = work.path("id").asText();
-                assignments.add(new Assignment(workId, id, column(work.path("title").asText()),
-                        work.path("description").asText(""), null, deadline(work),
-                        submitted.contains(workId) ? AssignmentStatus.SUBMITTED : AssignmentStatus.PENDING));
-                collectAttachments(id, work, courseMaterials);
+            if (readWork) {
+                Set<String> submitted = submittedWork(userId, id);
+                for (JsonNode work : google.list(userId, CLASSROOM, "courseWork",
+                        page(COURSES + "/{course}/courseWork?courseWorkStates=PUBLISHED", id))) {
+                    String workId = work.path("id").asText();
+                    assignments.add(new Assignment(workId, id, column(work.path("title").asText()),
+                            work.path("description").asText(""), null, deadline(work),
+                            submitted.contains(workId) ? AssignmentStatus.SUBMITTED : AssignmentStatus.PENDING));
+                    collectAttachments(userId, id, "work:" + workId, work.path("title").asText(), work, courseMaterials);
+                }
             }
-            for (JsonNode post : google.list(userId, CLASSROOM, "courseWorkMaterial",
-                    page(COURSES + "/{course}/courseWorkMaterials?courseWorkMaterialStates=PUBLISHED", id))) {
-                collectAttachments(id, post, courseMaterials);
+            if (readMaterials) {
+                for (JsonNode post : google.list(userId, CLASSROOM, "courseWorkMaterial",
+                        page(COURSES + "/{course}/courseWorkMaterials?courseWorkMaterialStates=PUBLISHED", id))) {
+                    collectAttachments(userId, id, "material:" + post.path("id").asText(),
+                            post.path("title").asText(), post, courseMaterials);
+                }
+            }
+            if (readAnnouncements) {
+                for (JsonNode post : google.list(userId, CLASSROOM, "announcements",
+                        page(COURSES + "/{course}/announcements?announcementStates=PUBLISHED", id))) {
+                    String title = post.path("text").asText("").lines().filter(line -> !line.isBlank())
+                            .findFirst().orElse("Class announcement");
+                    collectAttachments(userId, id, "announcement:" + post.path("id").asText(), title, post, courseMaterials);
+                }
             }
             materials.addAll(courseMaterials.values());
         }
+        log.info("Classroom sync returned {} courses, {} assignments, and {} attachments",
+                courses.size(), assignments.size(), materials.size());
         return new Snapshot(courses, assignments, materials);
     }
 
@@ -84,23 +113,44 @@ class GoogleClassroomAdapter implements ClassroomAdapter {
         return submitted;
     }
 
-    private static void collectAttachments(String course, JsonNode post, Map<String, Material> materials) {
+    private void collectAttachments(UUID user, String course, String lecture, String title,
+                                    JsonNode post, Map<String, Material> materials) {
         for (JsonNode attachment : post.path("materials")) {
             JsonNode file = attachment.path("driveFile").path("driveFile");
             String id = file.path("id").asText("");
+            if (id.isBlank() || materials.containsKey(id)) {
+                continue;
+            }
             String name = file.path("title").asText("");
             String type = TYPES.get(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
-            if (!id.isBlank() && type != null) {
-                materials.putIfAbsent(id, new Material(id, course, column(post.path("title").asText()),
-                        column(name), type));
+            if (type == null && google.hasScope(user, GoogleWorkspaceAccess.DRIVE_READ)) {
+                try {
+                    String mime = driveMimeType(user, id);
+                    type = EXPORT_TYPES.getOrDefault(mime, mime);
+                } catch (GoogleWorkspaceAccess.PermissionRequired | GoogleWorkspaceException inaccessible) {
+                    // An inaccessible attachment should not discard a student's coursework.
+                }
             }
+            materials.put(id, new Material(id, course, column(title.isBlank() ? name : title),
+                    column(name.isBlank() ? "Class attachment" : name),
+                    type == null || type.isBlank() ? "application/octet-stream" : type, lecture));
         }
+    }
+
+    private String driveMimeType(UUID user, String id) {
+        URI uri = UriComponentsBuilder.fromUriString(FILES).pathSegment("{id}").queryParam("fields", "mimeType")
+                .encode().buildAndExpand(id).toUri();
+        return google.get(user, CLASSROOM, uri, GoogleWorkspaceAccess.DRIVE_READ).path("mimeType").asText("");
     }
 
     @Override
     public InputStream openMaterial(UUID userId, String externalMaterialId) {
-        URI uri = UriComponentsBuilder.fromUriString(FILES).pathSegment("{id}").queryParam("alt", "media")
-                .encode().buildAndExpand(externalMaterialId).toUri();
+        String export = EXPORT_TYPES.get(driveMimeType(userId, externalMaterialId));
+        var builder = UriComponentsBuilder.fromUriString(FILES).pathSegment("{id}");
+        URI uri = export == null
+                ? builder.queryParam("alt", "media").encode().buildAndExpand(externalMaterialId).toUri()
+                : builder.pathSegment("export").queryParam("mimeType", "{type}").encode()
+                        .buildAndExpand(externalMaterialId, export).toUri();
         return new ByteArrayInputStream(google.downloadClassroomMaterial(userId, uri));
     }
 

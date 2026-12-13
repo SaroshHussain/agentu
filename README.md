@@ -297,3 +297,13 @@ With that profile active, assignment instructions and attachment text are sent
 to the Groq Chat Completions API. Other AI tasks continue to use the mock
 provider. Combine the `groq` and `google-oauth` profiles to use real
 Google sign-in in the same process.
+
+### Classroom study notes
+
+Run with the `google-oauth,groq` profiles and set `GROQ_API_KEY_FILE` to a
+mounted key file or supply `GROQ_API_KEY`. Enable Classroom and Drive,
+then grant class and coursework read access plus read access to materials,
+announcements, and Drive files as needed. The backend handles PDF, DOCX,
+PPTX, XLSX and text-based files, and exports supported Google Workspace files
+through Drive. AgentU queues notes for newly imported, readable materials and
+links to the resulting Drive files when Drive file access is granted.
