@@ -1,0 +1,8 @@
+[Unit]
+Description=Deploy AgentU changes from GitHub main
+After=agentu.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=30min
+ExecStart=%h/.local/libexec/agentu/update.sh

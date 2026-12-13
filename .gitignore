@@ -4,5 +4,6 @@
 *.iml
 .env
 .env.*
-
-/client_secret*.json
+!.env.example
+client_secret*.json
+credentials/

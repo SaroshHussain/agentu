@@ -29,7 +29,11 @@ public class Notification extends PersistentEntity {
     @Column(name = "subject_id", nullable = false)
     private UUID subjectId;
 
-    @Column(nullable = false)
+    /**
+     * Bell text. The prefixes plus the longest title, role, company and location fields stay well
+     * under this limit, so a formatted message cannot fail the insert and lose a reminder.
+     */
+    @Column(nullable = false, length = 1000)
     private String message;
 
     @Column(nullable = false)
@@ -76,5 +80,20 @@ public class Notification extends PersistentEntity {
 
     public Instant getReadAt() {
         return readAt;
+    }
+
+    /**
+     * Marks this notification as read.
+     *
+     * <p>Precondition: {@code readAt} is when the student opened the bell list. Postcondition: the
+     * first read time is kept, so opening the same notification twice does not move it.</p>
+     *
+     * @param readAt time the student marked the notification read
+     */
+    public void markRead(Instant readAt) {
+        Objects.requireNonNull(readAt, "readAt");
+        if (this.readAt == null) {
+            this.readAt = readAt;
+        }
     }
 }

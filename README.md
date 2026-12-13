@@ -114,13 +114,28 @@ the Redis service URL when running the backend elsewhere.
 
 ### Use Google OAuth locally
 
-The `google-oauth` profile reads the downloaded Google Web application
-credential from the ignored `client_secret_SpringBoot.json` file at the repository
-root. Start Spring Boot with this profile from that directory.
+From the backend root, copy `.env.example` to the ignored `.env` and fill in the
+Web client ID, secret, and registered callback. Alternatively, put the downloaded
+Web OAuth JSON at `credentials/client_secret_SpringBoot.json` and leave the Web
+credentials out of `.env`. Keep both sources private. To choose another JSON path,
+set `agentu.auth.google.credentials-file`.
 
 ```sh
-./mvnw spring-boot:run -Dspring-boot.run.profiles=google-oauth
+SPRING_PROFILES_ACTIVE=google-oauth ./mvnw spring-boot:run
 ```
+
+In PowerShell:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'google-oauth'
+.\mvnw.cmd spring-boot:run
+```
+
+For deployment, inject `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and
+`GOOGLE_REDIRECT_URI` into the backend process. Injected values take precedence
+over `.env`. `GOOGLE_AUTH_URI` and `GOOGLE_TOKEN_URI` are optional Google endpoint
+overrides. `GOOGLE_ANDROID_CLIENT_ID` and `GOOGLE_PROJECT_ID` are local metadata.
+Keep the Web client secret on the backend.
 
 Open `http://localhost:8080/oauth2/authorization/google` to sign in from a browser.
 The credential must list the exact callback URI used by the backend, such as
@@ -203,6 +218,41 @@ curl -s "http://localhost:8080/api/jobs?type=internship&q=sql" \
 
 See [`docs/job-discovery.md`](docs/job-discovery.md) for the field mapping,
 deduplication rules and the mock-versus-real boundary.
+
+## Notifications and settings (Z3)
+
+Z3 stores the events the team plan assigns to Zain (`NewJobEvent`,
+`NotesReadyEvent`, `QuizReadyEvent`, `DraftReadyEvent`, `DeadlineSoonEvent`) in
+the bell and backs the two Profile and Settings switches with a real row per
+student.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/notifications` | bearer | Lists the bell messages, newest first |
+| POST | `/api/notifications/{id}/read` | bearer | Marks one message read |
+| GET | `/api/settings` | bearer | Reads `autoSyncEnabled` and `deadlineRemindersEnabled` |
+| PUT | `/api/settings` | bearer | Replaces both switches |
+
+Both switches default to off. Turning `deadlineRemindersEnabled` on makes the
+existing thirty-minute Classroom scheduler record one reminder per assignment
+that enters the next twenty-four hours; the reminder then appears in
+`GET /api/notifications`. Auto-sync imports assignments and lets the existing
+M4 automation queue drafts for them; with the `groq` profile active, assignment
+text is sent to Groq. Turning the switch off stops future scheduler runs, not
+drafts already queued. A listener runs after the producing transaction
+commits, so a repeated Gmail sync or an event redelivery cannot duplicate a
+message. The mark-read route is an additive extension over the three routes in
+the team plan.
+
+```sh
+curl -s -X PUT http://localhost:8080/api/settings -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"autoSyncEnabled":true,"deadlineRemindersEnabled":true}'
+curl -s http://localhost:8080/api/notifications -H "Authorization: Bearer $TOKEN"
+```
+
+See [`docs/notifications.md`](docs/notifications.md) for the event-to-message
+table, the after-commit rationale and the error cases.
 
 ## Continuous integration
 

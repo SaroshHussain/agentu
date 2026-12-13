@@ -8,6 +8,17 @@ All notable changes to the AgentU backend are recorded here. The format follows
 
 ### Added
 
+- Z3: `GET /api/notifications` returns the bell-list rows built from
+  `NewJobEvent`, `NotesReadyEvent`, `QuizReadyEvent`, `DraftReadyEvent` and
+  `DeadlineSoonEvent`, with the mark-read extension
+  `POST /api/notifications/{id}/read`.
+- Z3: after-commit listeners store one message per `(user, type, subject)` and
+  resolve the text from the owning row, so another student's event cannot leak
+  into the bell.
+- Z3: `GET /api/settings` and `PUT /api/settings` store `autoSyncEnabled` and
+  `deadlineRemindersEnabled` per student, with both switches off by default.
+- Z3: `docs/notifications.md` walkthrough, including the acceptance demo where a
+  due-soon reminder appears in the bell.
 - Z2: `GmailAdapter` mock backed by the six S0 fixtures, with job extraction
   through `AIService` and a deterministic rule-based fallback for the mock
   provider. Non-job emails are left out.
@@ -41,6 +52,11 @@ All notable changes to the AgentU backend are recorded here. The format follows
 
 ### Changed
 
+- Z3: `PlaceholderSettingsQuery` is replaced by `DatabaseSettingsQuery`, which
+  reads the M1 `UserSettings` entity; a student without a row reads as opted out.
+  `UserSettings` gains an `update` method.
+- Z3: the M1 `Notification` entity gains `markRead(Instant)` so the bell can keep
+  the first read time. Both changes are additive to the shared package.
 - Z2: `JobListing` gains a nullable `originalEmail` column so the details screen
   can show the source email, and `JobQuery.Listing` now carries `receivedAt` and
   `originalEmail`. `PlaceholderJobQuery` is replaced by the database-backed
@@ -51,6 +67,12 @@ All notable changes to the AgentU backend are recorded here. The format follows
   the validated bearer inside a request and keeps the shared sample profile
   outside a request so scheduled work still resolves a user.
 - Z0: README documents the CI quality gate and how to read the coverage artifact.
+
+### Fixed
+
+- Z3: `Notification.message` now has room for the longest formatted text
+  (1000 characters), so a valid 255-character title cannot fail the insert and
+  lose a reminder. `longTitlesStillFitTheMessageColumn` covers the bound.
 
 ## [0.1.0] - M1 foundation
 
