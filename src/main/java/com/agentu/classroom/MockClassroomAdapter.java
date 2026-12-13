@@ -10,10 +10,12 @@ import java.util.UUID;
 
 import com.agentu.common.sample.SampleIds;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@Profile("!google-oauth")
 class MockClassroomAdapter implements ClassroomAdapter {
 
     private final Snapshot fixture;

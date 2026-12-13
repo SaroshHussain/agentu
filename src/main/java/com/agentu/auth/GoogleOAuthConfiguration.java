@@ -2,11 +2,15 @@ package com.agentu.auth;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Set;
 
+import com.agentu.google.GoogleWorkspaceAccess;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,18 +22,21 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.oauth2.client.CommonOAuth2Provider;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.NullSecurityContextRepository;
+import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -39,6 +46,22 @@ class GoogleOAuthConfiguration {
     private static final String START = "/oauth2/authorization/google";
     private static final String CALLBACK = "/login/oauth2/code/google";
     private static final Set<String> LOOPBACK = Set.of("localhost", "127.0.0.1", "[::1]");
+
+    @Bean
+    @Profile("google-oauth")
+    RestClient googleWorkspaceHttp() {
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        var requests = new JdkClientHttpRequestFactory(http);
+        requests.setReadTimeout(Duration.ofSeconds(10));
+        return RestClient.builder().requestFactory(requests).build();
+    }
+
+    @Bean
+    @Profile("google-oauth")
+    GoogleWorkspaceAccess googleWorkspaceAccess(ClientRegistrationRepository registrations,
+                                                RestClient googleWorkspaceHttp) {
+        return new GoogleWorkspaceAccess(registrations.findByRegistrationId("google"), googleWorkspaceHttp);
+    }
 
     @Bean
     @Profile("google-oauth")
@@ -79,8 +102,11 @@ class GoogleOAuthConfiguration {
             }
             builder.tokenUri(tokenUri);
         }
+        var scopes = new LinkedHashSet<>(Set.of("openid", "profile", "email"));
+        scopes.addAll(GoogleWorkspaceAccess.parseScopes(
+                environment.getProperty("agentu.auth.google.workspace-scopes", "")));
         return new InMemoryClientRegistrationRepository(
-                builder.clientId(clientId).clientSecret(clientSecret).redirectUri(redirect).build());
+                builder.clientId(clientId).clientSecret(clientSecret).scope(scopes).redirectUri(redirect).build());
     }
 
     private WebClient readWebClient(Path file, ObjectMapper json) {
@@ -106,14 +132,20 @@ class GoogleOAuthConfiguration {
     @Bean
     @Profile("google-oauth")
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    SecurityFilterChain googleBrowserLogin(HttpSecurity http, SessionService sessions, ObjectMapper json)
-            throws Exception {
+    SecurityFilterChain googleBrowserLogin(HttpSecurity http, SessionService sessions, ObjectMapper json,
+                                          ClientRegistrationRepository registrations) throws Exception {
+        var resolver = new DefaultOAuth2AuthorizationRequestResolver(registrations, "/oauth2/authorization");
+        resolver.setAuthorizationRequestCustomizer(builder -> builder.additionalParameters(parameters -> {
+            parameters.put("access_type", "offline");
+            parameters.put("prompt", "consent");
+        }));
         return http.securityMatcher(START, CALLBACK)
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
                 .securityContext(context -> context.securityContextRepository(new NullSecurityContextRepository()))
                 .requestCache(AbstractHttpConfigurer::disable)
                 .oauth2Login(google -> google
-                        .authorizedClientRepository(new SignInOnlyClients())
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(resolver))
+                        .authorizedClientRepository(new RequestClients())
                         .failureHandler((request, response, error) ->
                                 write(response, 401, new ApiError("INVALID_GOOGLE_TOKEN",
                                         "Google sign-in did not complete.", null), json))
@@ -121,6 +153,13 @@ class GoogleOAuthConfiguration {
                             try {
                                 var user = (OidcUser) authentication.getPrincipal();
                                 var identity = RealGoogleIdentityVerifier.fromClaims(user.getIdToken().getClaims());
+                                if (request.getAttribute(RequestClients.KEY) instanceof OAuth2AuthorizedClient client) {
+                                    var access = client.getAccessToken();
+                                    var refresh = client.getRefreshToken();
+                                    identity = identity.withTokens(new GoogleWorkspaceAccess.Tokens(access.getTokenValue(),
+                                            refresh == null ? null : refresh.getTokenValue(), access.getExpiresAt(),
+                                            access.getScopes()));
+                                }
                                 write(response, 200, sessions.issue(identity), json);
                             } catch (ApiException error) {
                                 write(response, error.status().value(), new ApiError(error.code(), error.getMessage(),
@@ -172,8 +211,8 @@ class GoogleOAuthConfiguration {
                              @JsonProperty("redirect_uris") String[] redirectUris) {
     }
 
-    // Google authorizes sign-in here. AgentU issues and stores its own application session.
-    private static class SignInOnlyClients implements OAuth2AuthorizedClientRepository {
+    private static class RequestClients implements OAuth2AuthorizedClientRepository {
+        private static final String KEY = RequestClients.class.getName();
 
         @Override
         public <T extends OAuth2AuthorizedClient> T loadAuthorizedClient(
@@ -184,6 +223,7 @@ class GoogleOAuthConfiguration {
         @Override
         public void saveAuthorizedClient(OAuth2AuthorizedClient client, Authentication principal,
                                          HttpServletRequest request, HttpServletResponse response) {
+            request.setAttribute(KEY, client);
         }
 
         @Override

@@ -6,6 +6,8 @@ import java.io.PushbackInputStream;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.sl.extractor.SlideShowExtractor;
+import org.apache.poi.xslf.usermodel.XMLSlideShow;
 import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.stereotype.Component;
@@ -17,13 +19,15 @@ class LectureTextExtractor {
     private static final String DOCX =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+    private static final String PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
     boolean supports(String contentType) {
-        return PDF.equals(contentType) || DOCX.equals(contentType);
+        return PDF.equals(contentType) || DOCX.equals(contentType) || PPTX.equals(contentType);
     }
 
     String extract(String contentType, InputStream source) {
         if (!supports(contentType)) {
-            throw new IllegalArgumentException("Unsupported lecture file format. Use PDF or DOCX.");
+            throw new IllegalArgumentException("Unsupported lecture file format. Use PDF, DOCX or PPTX.");
         }
 
         String text;
@@ -34,7 +38,12 @@ class LectureTextExtractor {
                 text = "";
             } else {
                 document.unread(firstByte);
-                text = PDF.equals(contentType) ? extractPdf(document) : extractDocx(document);
+                text = switch (contentType) {
+                    case PDF -> extractPdf(document);
+                    case DOCX -> extractDocx(document);
+                    case PPTX -> extractPptx(document);
+                    default -> throw new IllegalArgumentException("Unsupported lecture file format.");
+                };
             }
         } catch (IOException | RuntimeException exception) {
             throw new IllegalArgumentException("The lecture file is corrupted or could not be read.", exception);
@@ -48,6 +57,12 @@ class LectureTextExtractor {
     private String extractPdf(InputStream source) throws IOException {
         try (var pdf = Loader.loadPDF(source.readAllBytes())) {
             return new PDFTextStripper().getText(pdf);
+        }
+    }
+
+    private String extractPptx(InputStream source) throws IOException {
+        try (var slides = new XMLSlideShow(source); var extractor = new SlideShowExtractor<>(slides)) {
+            return extractor.getText();
         }
     }
 

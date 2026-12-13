@@ -1,6 +1,11 @@
 package com.agentu.auth;
 
+import java.util.List;
+import java.util.UUID;
+
 import com.agentu.common.persistence.UserAccount;
+import com.agentu.google.GoogleWorkspaceAccess;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -17,10 +22,14 @@ class SessionService {
     private final AccountService accounts;
     private final SessionStore sessions;
 
-    SessionService(GoogleIdentityVerifier verifier, AccountService accounts, SessionStore sessions) {
+    private final ObjectProvider<GoogleWorkspaceAccess> workspace;
+
+    SessionService(GoogleIdentityVerifier verifier, AccountService accounts, SessionStore sessions,
+                   ObjectProvider<GoogleWorkspaceAccess> workspace) {
         this.verifier = verifier;
         this.accounts = accounts;
         this.sessions = sessions;
+        this.workspace = workspace;
     }
 
     /**
@@ -46,6 +55,10 @@ class SessionService {
 
     AuthDtos.SessionResponse issue(GoogleIdentityVerifier.Identity identity) {
         UserAccount user = accounts.resolve(identity);
+        GoogleWorkspaceAccess google = workspace.getIfAvailable();
+        if (google != null) {
+            google.accept(user.getId(), identity.tokens());
+        }
         SessionStore.Issued issued = sessions.issue(user.getId());
 
         log.info("Signed in user {}", user.getId());
@@ -54,7 +67,11 @@ class SessionService {
                 issued.expiresAt(),
                 user.getId().toString(),
                 user.getEmail(),
-                user.getDisplayName());
+                user.getDisplayName(), grantedScopes(user.getId()));
     }
 
+    List<String> grantedScopes(UUID userId) {
+        GoogleWorkspaceAccess google = workspace.getIfAvailable();
+        return google == null ? List.of() : google.scopes(userId);
+    }
 }

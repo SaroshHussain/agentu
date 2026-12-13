@@ -40,6 +40,21 @@ Call `GET /api/health` to verify the connection. Expect HTTP 200 and
 `{"status":"UP"}`. If Android blocks HTTP, allow it in the mobile project's
 debug configuration.
 
+The backend exposes `GET /api/dashboard` for the Android live snapshot. It
+combines the signed-in student's jobs, courses, assignments, lecture materials,
+and notes. New notes are automatically passed to the Drive adapter after
+generation, and the scheduled auto-sync checks both Classroom and Gmail when
+the student's auto-sync setting is enabled.
+For Android, notes use `POST /api/notes`,
+`GET /api/notes/generation?operationId=...`, and
+`POST /api/notes/drive-retry`.
+
+These features use existing adapter interfaces, but the current Gmail,
+Classroom, and Drive providers still use demo fixtures. A live OAuth sign-in
+does not yet grant those adapters permission to access Google data; see the
+workspace [`requirements.txt`](../requirements.txt) for required configuration
+and the live-integration boundary.
+
 ## Sign in and manage connections (Z1)
 
 Z1 adds mock Google sign-in, short-lived AgentU bearer sessions, the current

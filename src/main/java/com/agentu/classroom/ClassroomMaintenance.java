@@ -7,6 +7,7 @@ import com.agentu.assignment.DeadlineReminders;
 import com.agentu.auth.SettingsQuery;
 import com.agentu.auth.persistence.UserAccountRepository;
 import com.agentu.common.event.DeadlineSoonEvent;
+import com.agentu.job.JobSyncService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -22,15 +23,17 @@ class ClassroomMaintenance {
     private final UserAccountRepository users;
     private final SettingsQuery settings;
     private final ClassroomSyncService sync;
+    private final JobSyncService jobs;
     private final DeadlineReminders reminders;
     private final ApplicationEventPublisher events;
     private final AtomicBoolean running = new AtomicBoolean();
 
     ClassroomMaintenance(UserAccountRepository users, SettingsQuery settings, ClassroomSyncService sync,
-                         DeadlineReminders reminders, ApplicationEventPublisher events) {
+                         JobSyncService jobs, DeadlineReminders reminders, ApplicationEventPublisher events) {
         this.users = users;
         this.settings = settings;
         this.sync = sync;
+        this.jobs = jobs;
         this.reminders = reminders;
         this.events = events;
     }
@@ -63,6 +66,11 @@ class ClassroomMaintenance {
                 sync.sync(userId);
             } catch (RuntimeException failure) {
                 log.warn("Automatic Classroom sync failed for student {}", userId, failure);
+            }
+            try {
+                jobs.sync(userId);
+            } catch (RuntimeException failure) {
+                log.warn("Automatic Gmail sync failed for student {}", userId, failure);
             }
         }
 
