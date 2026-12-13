@@ -77,4 +77,19 @@ public class Notification extends PersistentEntity {
     public Instant getReadAt() {
         return readAt;
     }
+
+    /**
+     * Marks this notification as read.
+     *
+     * <p>Precondition: {@code readAt} is when the student opened the bell list. Postcondition: the
+     * first read time is kept, so opening the same notification twice does not move it.</p>
+     *
+     * @param readAt time the student marked the notification read
+     */
+    public void markRead(Instant readAt) {
+        Objects.requireNonNull(readAt, "readAt");
+        if (this.readAt == null) {
+            this.readAt = readAt;
+        }
+    }
 }

@@ -44,4 +44,15 @@ public class UserSettings extends PersistentEntity {
     public boolean isDeadlineRemindersEnabled() {
         return deadlineRemindersEnabled;
     }
+
+    /**
+     * Applies the two Profile and Settings switches.
+     *
+     * @param autoSyncEnabled whether the scheduled Classroom sync may run for this student
+     * @param deadlineRemindersEnabled whether a due-soon assignment should reach the bell list
+     */
+    public void update(boolean autoSyncEnabled, boolean deadlineRemindersEnabled) {
+        this.autoSyncEnabled = autoSyncEnabled;
+        this.deadlineRemindersEnabled = deadlineRemindersEnabled;
+    }
 }

@@ -161,6 +161,38 @@ curl -s "http://localhost:8080/api/jobs?type=internship&q=sql" \
 See [`docs/job-discovery.md`](docs/job-discovery.md) for the field mapping,
 deduplication rules and the mock-versus-real boundary.
 
+## Notifications and settings (Z3)
+
+Z3 stores the events the team plan assigns to Zain (`NewJobEvent`,
+`NotesReadyEvent`, `QuizReadyEvent`, `DraftReadyEvent`, `DeadlineSoonEvent`) in
+the bell and backs the two Profile and Settings switches with a real row per
+student.
+
+| Method | Path | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/notifications` | bearer | Lists the bell messages, newest first |
+| POST | `/api/notifications/{id}/read` | bearer | Marks one message read |
+| GET | `/api/settings` | bearer | Reads `autoSyncEnabled` and `deadlineRemindersEnabled` |
+| PUT | `/api/settings` | bearer | Replaces both switches |
+
+Both switches default to off. Turning `deadlineRemindersEnabled` on makes the
+existing thirty-minute Classroom scheduler record one reminder per assignment
+that enters the next twenty-four hours; the reminder then appears in
+`GET /api/notifications`. A listener runs after the producing transaction
+commits, so a repeated Gmail sync or an event redelivery cannot duplicate a
+message. The mark-read route is an additive extension over the three routes in
+the team plan.
+
+```sh
+curl -s -X PUT http://localhost:8080/api/settings -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"autoSyncEnabled":true,"deadlineRemindersEnabled":true}'
+curl -s http://localhost:8080/api/notifications -H "Authorization: Bearer $TOKEN"
+```
+
+See [`docs/notifications.md`](docs/notifications.md) for the event-to-message
+table, the after-commit rationale and the error cases.
+
 ## Continuous integration
 
 Every push and pull request runs [`.github/workflows/build.yml`](.github/workflows/build.yml) on
