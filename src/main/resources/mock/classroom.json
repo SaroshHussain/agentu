@@ -75,8 +75,8 @@
       "externalId": "sample-material",
       "courseExternalId": "sample-course",
       "title": "Software Design",
-      "fileName": "software-design.txt",
-      "contentType": "text/plain"
+      "fileName": "software-design.zip",
+      "contentType": "application/zip"
     }
   ]
 }
