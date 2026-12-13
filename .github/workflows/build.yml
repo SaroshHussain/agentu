@@ -51,7 +51,25 @@ jobs:
           exit 1
 
       - name: Build and test
-        run: ./mvnw -B clean verify
+        run: |
+          log_file="$(mktemp)"
+          trap 'rm -f "$log_file"' EXIT
+          for attempt in 1 2 3; do
+            set +e
+            ./mvnw -B -U clean verify >"$log_file" 2>&1
+            status=$?
+            set -e
+            cat "$log_file"
+            if (( status == 0 )); then
+              exit 0
+            fi
+            if ! grep -Eiq 'status code: 429|Too Many Requests \(429\)' "$log_file" || (( attempt == 3 )); then
+              exit "$status"
+            fi
+            delay=$((attempt * 15))
+            echo "Maven Central returned HTTP 429; retrying in ${delay}s (attempt $((attempt + 1))/3)."
+            sleep "$delay"
+          done
 
       - name: Upload the JaCoCo coverage report
         if: always()

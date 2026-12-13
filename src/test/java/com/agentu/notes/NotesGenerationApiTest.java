@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -57,8 +58,11 @@ class NotesGenerationApiTest {
                     .findFirst().orElseThrow().get("id").toString();
             List<Map<String, Object>> softwareMaterials = JsonPath.read(send(client, port,
                     "/api/courses/" + softwareCourse + "/materials", token, null).body(), "$");
-            String unsupportedId = softwareMaterials.stream().filter(m -> m.get("contentType").equals("application/zip"))
-                    .findFirst().orElseThrow().get("id").toString();
+            String unsupportedId = softwareMaterials.get(0).get("id").toString();
+            int updatedMaterials = context.getBean(JdbcTemplate.class).update(
+                    "update course_materials set content_type = ? where id = ?",
+                    "application/zip", UUID.fromString(unsupportedId));
+            assertThat(updatedMaterials).isEqualTo(1);
             var unsupported = send(client, port, "/api/notes", token,
                     "{\"materialId\":\"" + unsupportedId + "\"}");
             assertThat(unsupported.statusCode()).isEqualTo(415);
