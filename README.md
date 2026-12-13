@@ -159,8 +159,9 @@ Classroom material with Groq. The backend accepts PDF, DOCX, PPTX, XLSX,
 plain text, Markdown, and CSV, and can export Google Docs, Slides, and Sheets
 when Drive read access is granted. Scanned PDFs without text, external
 videos, and unsupported attachments cannot be summarized by this text pipeline.
-New supported lecture materials queue a note automatically. The app groups
-the notes by course and Classroom post and opens a saved note in Drive.
+New lecture materials are imported without starting note generation. Students
+choose a supported item and select **Generate study notes**; the app then
+groups notes by course and Classroom post and opens saved notes in Drive.
 
 ## Quizzes (M3)
 

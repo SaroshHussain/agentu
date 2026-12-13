@@ -46,7 +46,7 @@ class NotesGenerationService {
             throw new MaterialException(HttpStatus.NOT_FOUND, "MATERIAL_NOT_FOUND", "Lecture material was not found");
         }
 
-        // The material lock serializes manual and automatic submission across transactions.
+        // The material lock serializes concurrent submissions for this material.
         var generation = database.find(NotesGeneration.class, materialId);
         if (generation != null) {
             if (generation.noteId() != null

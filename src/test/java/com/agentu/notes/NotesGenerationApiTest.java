@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotesGenerationApiTest {
 
     @Test
-    void syncGeneratesOneNotePerSupportedMaterialThroughM2() throws Exception {
+    void syncDoesNotGenerateNotesUntilTheOwnerRequestsThem() throws Exception {
         try (var context = new SpringApplicationBuilder(AgentUApplication.class)
                 .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:s2-api",
                         "--spring.jpa.hibernate.ddl-auto=create-drop");
@@ -42,6 +42,8 @@ class NotesGenerationApiTest {
             String token = signIn(client, port, "notes-owner");
             String other = signIn(client, port, "notes-stranger");
             assertThat(send(client, port, "/api/sync", token, "").statusCode()).isEqualTo(200);
+            Thread.sleep(1500);
+            assertThat((List<?>) JsonPath.read(send(client, port, "/api/notes", token, null).body(), "$")).isEmpty();
             var dashboard = send(client, port, "/api/dashboard", token, null);
             assertThat(dashboard.statusCode()).isEqualTo(200);
             assertThat(dashboard.body()).contains("\"jobs\"", "\"courses\"", "\"assignments\"",
@@ -76,10 +78,10 @@ class NotesGenerationApiTest {
             assertThat(send(client, port, "/api/tasks/" + taskId, other, null).statusCode()).isEqualTo(404);
 
             long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-            while (events.size() < 2 && System.nanoTime() < end) {
+            while (events.isEmpty() && System.nanoTime() < end) {
                 Thread.sleep(75);
             }
-            assertThat(events).hasSize(2);
+            assertThat(events).hasSize(1);
             assertThat(send(client, port, "/api/tasks/" + taskId, token, null).body()).contains("DONE");
             String generation = send(client, port, "/api/notes/generation?operationId=" + taskId, token, null).body();
             assertThat(generation).contains("\"status\":\"SUCCEEDED\"", "\"note\"", "\"driveStatus\":\"LOCAL\"");
@@ -100,7 +102,7 @@ class NotesGenerationApiTest {
                     .contains("SAVED", "sample-drive-");
             assertThat(send(client, port, path + "?taskId=" + taskId, other, null).body()).isEqualTo("[]");
             assertThat(send(client, port, "/api/sync", token, "").statusCode()).isEqualTo(200);
-            assertThat((List<?>) JsonPath.read(send(client, port, path, token, null).body(), "$")).hasSize(2);
+            assertThat((List<?>) JsonPath.read(send(client, port, path, token, null).body(), "$")).hasSize(1);
             assertThat(events).extracting(NotesReadyEvent::notesId).contains(UUID.fromString(noteId));
         }
     }
