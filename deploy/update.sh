@@ -40,7 +40,8 @@ for file in Dockerfile .dockerignore; do
 done
 
 candidate="agentu-backend:$revision"
-docker build --network host --label "org.opencontainers.image.revision=$revision" +  --tag "$candidate" "$work"
+docker build --network host --label "org.opencontainers.image.revision=$revision" \
+  --tag "$candidate" "$work"
 
 # A completed build must not replace a newer main revision.
 read -r latest _ < <(timeout 25s git ls-remote --exit-code "$remote" refs/heads/main)
@@ -58,7 +59,8 @@ health() {
 healthy() {
   for _ in {1..20}; do
     if health http://127.0.0.1:18080/api/health &&
-       health --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 +         "https://$public_host/api/health"; then
+       health --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 \
+         "https://$public_host/api/health"; then
       return 0
     fi
     sleep 2
