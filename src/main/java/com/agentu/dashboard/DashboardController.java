@@ -30,15 +30,18 @@ public class DashboardController {
     private final NotesQuery notes;
     private final NotesDriveService drive;
     private final EntityManager database;
+    private final ClassroomDashboardCache classroomCache;
 
     public DashboardController(CurrentUser currentUser, JobQuery jobs, AssignmentQuery assignments,
-            NotesQuery notes, NotesDriveService drive, EntityManager database) {
+            NotesQuery notes, NotesDriveService drive, EntityManager database,
+            ClassroomDashboardCache classroomCache) {
         this.currentUser = currentUser;
         this.jobs = jobs;
         this.assignments = assignments;
         this.notes = notes;
         this.drive = drive;
         this.database = database;
+        this.classroomCache = classroomCache;
     }
 
     @GetMapping("/api/dashboard")
@@ -46,32 +49,40 @@ public class DashboardController {
         UUID userId = currentUser.current()
                 .orElseThrow(() -> new InvalidSessionException("A valid bearer session is required"))
                 .id();
-        List<CourseView> courseViews = database.createQuery("""
-                select c from Course c where c.user.id = :user order by c.title, c.id
-                """, Course.class)
-                .setParameter("user", userId)
-                .getResultList().stream()
-                .map(course -> new CourseView(course.getId(), course.getTitle()))
-                .toList();
-        List<MaterialView> materialViews = database.createQuery("""
-                select m from CourseMaterial m join fetch m.course c
-                where c.user.id = :user order by c.title, m.title, m.id
-                """, CourseMaterial.class)
-                .setParameter("user", userId)
-                .getResultList().stream()
-                .map(material -> new MaterialView(material.getId(), material.getCourse().getId(),
-                        material.getFileName(), material.getContentType(), material.getTitle()))
-                .toList();
+        ClassroomDashboardCache.Snapshot classroom = classroomCache.get(userId).orElseGet(() -> {
+            List<CourseView> courseViews = database.createQuery("""
+                    select c from Course c where c.user.id = :user order by c.title, c.id
+                    """, Course.class)
+                    .setParameter("user", userId)
+                    .getResultList().stream()
+                    .map(course -> new CourseView(course.getId(), course.getTitle()))
+                    .toList();
+            List<MaterialView> materialViews = database.createQuery("""
+                    select m from CourseMaterial m join fetch m.course c
+                    where c.user.id = :user order by c.title, m.title, m.id
+                    """, CourseMaterial.class)
+                    .setParameter("user", userId)
+                    .getResultList().stream()
+                    .map(material -> new MaterialView(material.getId(), material.getCourse().getId(),
+                            material.getFileName(), material.getContentType(), material.getTitle(),
+                            material.getLectureKey()))
+                    .toList();
+            List<AssignmentView> assignmentViews = assignments.list(userId).stream()
+                    .map(item -> new AssignmentView(item.id(), item.title(), item.courseId(), item.dueAt(),
+                            item.status() == AssignmentStatus.SUBMITTED))
+                    .toList();
+            var snapshot = new ClassroomDashboardCache.Snapshot(
+                    classroomCache.lastSuccessfulSync(userId), courseViews, assignmentViews, materialViews);
+            classroomCache.put(userId, snapshot);
+            return snapshot;
+        });
         List<JobView> jobViews = jobs.list(userId).stream()
                 .map(job -> new JobView(job.id(), job.role(), job.company(), job.location(), job.employmentType(),
                         job.receivedAt(), job.requirements(), job.skills(), job.originalEmail(), job.applyUrl()))
                 .toList();
-        List<AssignmentView> assignmentViews = assignments.list(userId).stream()
-                .map(item -> new AssignmentView(item.id(), item.title(), item.courseId(), item.dueAt(),
-                        item.status() == AssignmentStatus.SUBMITTED))
-                .toList();
         List<NoteView> noteViews = notes.list(userId).stream().map(this::noteView).toList();
-        return new DashboardView(null, jobViews, courseViews, assignmentViews, materialViews, noteViews);
+        return new DashboardView(classroom.refreshedAt(), jobViews, classroom.courses(),
+                classroom.assignments(), classroom.materials(), noteViews);
     }
 
     public NoteView noteView(NotesQuery.Details note) {
@@ -81,7 +92,9 @@ public class DashboardController {
         String driveUrl = "SAVED".equals(driveStatus)
                 ? "https://drive.google.com/open?id=" + URLEncoder.encode(save.fileId(), StandardCharsets.UTF_8)
                 : null;
-        return new NoteView(note.id(), note.title(), note.courseId(), note.title(), note.createdAt(),
+        CourseMaterial material = database.find(CourseMaterial.class, note.materialId());
+        String source = material == null ? note.title() : material.getFileName();
+        return new NoteView(note.id(), note.title(), note.courseId(), note.materialId(), source, note.createdAt(),
                 NotesContent.sections(note.content()), driveStatus, driveUrl);
     }
 
@@ -107,10 +120,10 @@ public class DashboardController {
     public record AssignmentView(UUID id, String title, UUID courseId, Instant dueAt, boolean submitted) {
     }
 
-    public record MaterialView(UUID id, UUID courseId, String fileName, String mimeType, String title) {
+    public record MaterialView(UUID id, UUID courseId, String fileName, String mimeType, String title, String lectureKey) {
     }
 
-    public record NoteView(UUID id, String title, UUID courseId, String sourceFile, Instant createdAt,
+    public record NoteView(UUID id, String title, UUID courseId, UUID materialId, String sourceFile, Instant createdAt,
             NotesContent.Sections content, String driveStatus, String driveUrl) {
     }
 }

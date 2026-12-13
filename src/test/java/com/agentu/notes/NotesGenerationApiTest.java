@@ -55,7 +55,7 @@ class NotesGenerationApiTest {
                     .findFirst().orElseThrow().get("id").toString();
             List<Map<String, Object>> softwareMaterials = JsonPath.read(send(client, port,
                     "/api/courses/" + softwareCourse + "/materials", token, null).body(), "$");
-            String unsupportedId = softwareMaterials.stream().filter(m -> m.get("contentType").equals("text/plain"))
+            String unsupportedId = softwareMaterials.stream().filter(m -> m.get("contentType").equals("application/zip"))
                     .findFirst().orElseThrow().get("id").toString();
             var unsupported = send(client, port, "/api/notes", token,
                     "{\"materialId\":\"" + unsupportedId + "\"}");

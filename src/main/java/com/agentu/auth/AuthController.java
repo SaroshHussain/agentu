@@ -89,7 +89,7 @@ class AuthController {
                 session.expiresAt(),
                 profile.id().toString(),
                 profile.email(),
-                profile.displayName());
+                profile.displayName(), sessions.grantedScopes(profile.id()));
     }
 
     /**

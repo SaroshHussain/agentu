@@ -24,7 +24,8 @@ public final class AuthDtos {
             Instant expiresAt,
             String userId,
             String email,
-            String displayName
+            String displayName,
+            List<String> grantedScopes
     ) {
     }
 

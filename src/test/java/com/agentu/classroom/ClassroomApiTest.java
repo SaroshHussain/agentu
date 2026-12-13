@@ -57,6 +57,13 @@ class ClassroomApiTest {
                 assertThat((List<?>) JsonPath.read(get(http, port, "/api/courses", token), "$")).hasSize(2);
                 String assignments = get(http, port, "/api/assignments", token);
                 assertThat((List<?>) JsonPath.read(assignments, "$")).hasSize(5);
+                String dashboard = get(http, port, "/api/dashboard", token);
+                assertThat((List<?>) JsonPath.read(dashboard, "$.courses")).hasSize(2);
+                assertThat((List<?>) JsonPath.read(dashboard, "$.assignments")).hasSize(5);
+                assertThat((List<?>) JsonPath.read(dashboard, "$.materials")).hasSize(3);
+                String otherDashboard = get(http, port, "/api/dashboard", other);
+                assertThat((List<?>) JsonPath.read(otherDashboard, "$.courses")).isEmpty();
+                assertThat((List<?>) JsonPath.read(otherDashboard, "$.assignments")).isEmpty();
 
                 String dueSoon = get(http, port, "/api/assignments?status=due-soon", token);
                 assertThat((List<?>) JsonPath.read(dueSoon, "$")).hasSize(1);

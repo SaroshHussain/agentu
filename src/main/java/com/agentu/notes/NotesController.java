@@ -28,6 +28,7 @@ class NotesController {
     private final NotesGenerationService generation;
     private final DashboardController dashboard;
 
+
     NotesController(CurrentUser currentUser, NotesQuery notes, NotesDriveService drive,
                     NotesGenerationService generation, DashboardController dashboard) {
         this.currentUser = currentUser;

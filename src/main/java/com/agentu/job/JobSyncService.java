@@ -52,11 +52,7 @@ public class JobSyncService {
     }
 
     /**
-     * Imports every new job email.
-     *
-     * <p>The demo provider answers instantly. A slow provider would make this transaction long, so
-     * a production sync would extract the emails first and persist them in a second, short
-     * transaction.</p>
+     * Imports new listings from the messages returned by the Gmail adapter.
      *
      * @param userId signed-in student
      * @return how many messages were scanned and how many new jobs were stored
@@ -64,10 +60,9 @@ public class JobSyncService {
     @Transactional
     public JobDtos.SyncOutcome sync(UUID userId) {
         Objects.requireNonNull(userId, "userId");
-        UserAccount user = users.findById(userId)
-                .orElseThrow(() -> new InvalidSessionException("The signed-in account no longer exists"));
-
         List<GmailAdapter.Message> messages = gmail.listMessages(userId);
+        UserAccount user = users.findForSync(userId)
+                .orElseThrow(() -> new InvalidSessionException("The signed-in account no longer exists"));
         int created = 0;
         for (GmailAdapter.Message message : messages) {
             if (jobs.existsByUser_IdAndSourceMessageId(userId, message.externalId())) {

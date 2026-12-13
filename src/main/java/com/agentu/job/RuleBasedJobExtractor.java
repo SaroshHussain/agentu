@@ -19,9 +19,8 @@ import org.springframework.stereotype.Component;
  * only when it carries both an application link and a hiring signal, which is why the library,
  * lab-room and society emails are rejected even though two of them mention SQL.</p>
  *
- * <p>The rules expect the subject shape used by the fixtures, {@code "<role> at <company>"}. A
- * configured provider that answers {@link JobExtractionService} with JSON takes precedence, so
- * this class is a demo fallback rather than the long-term extractor.</p>
+ * <p>For a Gmail message without a company in its subject, use the sender as the listing source
+ * when the subject contains a hiring signal.</p>
  */
 @Component
 class RuleBasedJobExtractor {
@@ -67,13 +66,19 @@ class RuleBasedJobExtractor {
 
         String role = role(subject);
         String company = company(subject);
+        if (company.isEmpty() && message.sender() != null && HIRING_SIGNAL.matcher(subject).find()) {
+            String sender = message.sender().strip();
+            int addressStart = sender.lastIndexOf('<');
+            company = addressStart > 0 ? sender.substring(0, addressStart).strip().replaceFirst("^\"(.*)\"$", "$1")
+                    : sender;
+        }
         if (role.isEmpty() || company.isEmpty()) {
             return Optional.empty();
         }
 
         return Optional.of(new JobExtraction(
-                role,
-                company,
+                column(role),
+                column(company),
                 location(body),
                 employmentType(text),
                 summary(body, subject),
@@ -155,6 +160,10 @@ class RuleBasedJobExtractor {
             end--;
         }
         return value.substring(0, end);
+    }
+
+    private static String column(String value) {
+        return value.substring(0, value.offsetByCodePoints(0, Math.min(255, value.codePointCount(0, value.length()))));
     }
 
     private static String clean(String value) {
