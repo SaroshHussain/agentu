@@ -1,0 +1,22 @@
+services:
+  backend:
+    image: agentu-backend:local
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: google-oauth
+      AGENTU_DB_PATH: /var/lib/agentu/agentu-google
+    command: ["--agentu.auth.google.credentials-file=/run/secrets/google-web-oauth"]
+    secrets:
+      - google-web-oauth
+    volumes:
+      - database:/var/lib/agentu
+
+secrets:
+  google-web-oauth:
+    file: ./credentials/client_secret_SpringBoot.json
+
+volumes:
+  database:
