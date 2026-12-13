@@ -94,6 +94,52 @@ class NotificationEventsFlowTest extends NotificationApiTestSupport {
                 .status()).isEqualTo(401);
     }
 
+    @Test
+    void longTitlesStillFitTheMessageColumn() {
+        String token = token();
+        UUID student = UUID.fromString(userId(token));
+        String longTitle = "T".repeat(255);
+        UUID[] ids = createLongTitledRows(student, longTitle);
+
+        context.publishEvent(new NotesReadyEvent(student, ids[0]));
+        context.publishEvent(new DeadlineSoonEvent(student, ids[1]));
+
+        List<Map<String, Object>> inbox = notifications(token).list("$");
+
+        assertThat(inbox).hasSize(2);
+        assertThat(inbox).extracting(item -> item.get("message").toString())
+                .allSatisfy(message -> assertThat(message.length()).isBetween(256, 999));
+    }
+
+    private static UUID[] createLongTitledRows(UUID studentId, String title) {
+        EntityManagerFactory database = context.getBean(EntityManagerFactory.class);
+
+        return database.callInTransaction(entityManager -> {
+            UserAccount student = entityManager.find(UserAccount.class, studentId);
+            Course course = new Course(student, "long-title-course", "Long Titles");
+            entityManager.persist(course);
+
+            CourseMaterial material = new CourseMaterial(
+                    course, "long-title-material", title, "long.pdf", "application/pdf");
+            entityManager.persist(material);
+
+            LectureNotes notes = new LectureNotes(material, "Long title notes.", Instant.now());
+            entityManager.persist(notes);
+
+            Assignment assignment = new Assignment(
+                    course,
+                    "long-title-assignment",
+                    title,
+                    "Check the message column.",
+                    null,
+                    Instant.now().plus(Duration.ofHours(2)),
+                    AssignmentStatus.PENDING);
+            entityManager.persist(assignment);
+
+            return new UUID[]{notes.getId(), assignment.getId()};
+        });
+    }
+
     private static String messageFor(List<Map<String, Object>> inbox, String type) {
         return inbox.stream()
                 .filter(item -> type.equals(item.get("type")))
