@@ -63,7 +63,7 @@ class ClassroomMaintenance {
 
         if (preferences.autoSyncEnabled()) {
             try {
-                sync.sync(userId);
+                sync.syncIfStale(userId);
             } catch (RuntimeException failure) {
                 log.warn("Automatic Classroom sync failed for student {}", userId, failure);
             }

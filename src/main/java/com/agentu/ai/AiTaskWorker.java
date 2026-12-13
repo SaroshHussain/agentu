@@ -48,7 +48,7 @@ class AiTaskWorker {
 
     private AttemptOutcome runAttempt(AiTaskStore.Work task) {
         try {
-            return new AttemptOutcome(task.id(), ai.run(task.type(), task.input()));
+            return new AttemptOutcome(task.id(), ai.run(task.ownerId(), task.type(), task.input()));
         } catch (RuntimeException failure) {
             log.warn("AI task {} attempt failed ({})", task.id(), failure.getClass().getSimpleName());
             return new AttemptOutcome(task.id(), null);

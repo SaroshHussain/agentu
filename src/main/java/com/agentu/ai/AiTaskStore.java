@@ -38,7 +38,7 @@ class AiTaskStore {
     public Optional<Work> claimNext() {
         return tasks.findFirstByStatusOrderByCreatedAtAscIdAsc(TaskStatus.QUEUED).map(task -> {
             task.start((task.getAttempts() + 1) * PROGRESS_PER_ATTEMPT);
-            return new Work(task.getId(), task.getType(), task.getInput());
+            return new Work(task.getId(), task.getType(), task.getInput(), task.getOwnerId());
         });
     }
 
@@ -65,6 +65,9 @@ class AiTaskStore {
         }
     }
 
-    record Work(UUID id, TaskType type, String input) {
+    record Work(UUID id, TaskType type, String input, UUID ownerId) {
+        Work(UUID id, TaskType type, String input) {
+            this(id, type, input, null);
+        }
     }
 }

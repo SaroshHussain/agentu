@@ -13,6 +13,13 @@ public interface AssignmentQuery {
 
     Optional<Details> findById(UUID userId, UUID assignmentId);
 
+    default Optional<Source> source(UUID userId, UUID assignmentId) {
+        return findById(userId, assignmentId).map(details -> new Source(details, List.of(), null));
+    }
+
+    record Source(Details details, List<AssignmentAttachment> attachments, String classroomUrl) {
+    }
+
     record Details(UUID id, UUID courseId, String title, String instructions,
                    String attachmentText, Instant dueAt, AssignmentStatus status) {
     }

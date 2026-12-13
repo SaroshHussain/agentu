@@ -41,7 +41,7 @@ public class NotesDriveService {
         if (save == null) {
             save = new DriveSave(notesId);
             database.persist(save);
-        } else if (save.fileId() != null) {
+        } else if (save.pdfSaved()) {
             return view(save);
         }
 
@@ -64,11 +64,12 @@ public class NotesDriveService {
         if (save.fileId() == null) {
             return new SaveStatus(Status.FAILED, null, "Drive save failed. Submit the request again to retry.");
         }
-        return new SaveStatus(Status.SAVED, save.fileId(), null);
+        var status = save.pdfSaved() ? Status.SAVED : Status.LEGACY_TEXT;
+        return new SaveStatus(status, save.fileId(), null);
     }
 
     public enum Status {
-        NOT_SAVED, FAILED, SAVED
+        NOT_SAVED, FAILED, SAVED, LEGACY_TEXT
     }
 
     public record SaveStatus(Status status, String fileId, String error) {

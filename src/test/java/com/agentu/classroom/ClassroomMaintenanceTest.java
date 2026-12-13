@@ -46,8 +46,9 @@ class ClassroomMaintenanceTest {
     void respectsIndependentPreferencesAndRemembersRemindersAfterRestart() throws Exception {
         UUID reader;
         UUID boundary;
+        UUID synced;
         try (var context = start()) {
-            var synced = student(context, "synced");
+            synced = student(context, "synced");
             var silent = student(context, "silent");
             var failed = student(context, "failed");
             reader = student(context, "reader");
@@ -73,7 +74,9 @@ class ClassroomMaintenanceTest {
             maintenance.run();
             maintenance.run();
 
-            assertThat(source.fetched).containsOnly(synced, failed).hasSize(4);
+            assertThat(source.fetched).containsExactlyInAnyOrder(synced, failed, failed);
+            context.getBean(ClassroomSyncService.class).sync(synced);
+            assertThat(source.fetched).containsExactlyInAnyOrder(synced, synced, failed, failed);
             assertThat(events).containsExactlyInAnyOrder(
                     new DeadlineSoonEvent(reader, boundary), new DeadlineSoonEvent(failed, failedAssignment));
             var assignments = context.getBean(AssignmentQuery.class);
@@ -87,9 +90,11 @@ class ClassroomMaintenanceTest {
         try (var restarted = start()) {
             var source = restarted.getBean(TestClassroom.class);
             source.preferences.put(reader, new SettingsQuery.Settings(false, true));
+            source.preferences.put(synced, new SettingsQuery.Settings(true, false));
             var events = listen(restarted);
             assertThat(restarted.getBean(AssignmentQuery.class).findById(reader, boundary)).isPresent();
             restarted.getBean(ClassroomMaintenance.class).run();
+            assertThat(source.fetched).isEmpty();
             assertThat(events).isEmpty();
         }
     }

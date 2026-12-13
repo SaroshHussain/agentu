@@ -42,6 +42,6 @@ class SessionCurrentUser implements CurrentUser {
     }
 
     private static Profile profile(UserAccount user) {
-        return new Profile(user.getId(), user.getEmail(), user.getDisplayName());
+        return new Profile(user.getId(), user.getEmail(), user.getDisplayName(), user.getClassroomSyncedAt());
     }
 }

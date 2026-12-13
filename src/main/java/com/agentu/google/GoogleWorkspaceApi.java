@@ -53,6 +53,12 @@ public class GoogleWorkspaceApi {
                 .contentType(type).body(body).retrieve().body(JsonNode.class));
     }
 
+    public JsonNode updateDriveFile(UUID user, URI uri, MediaType type, Object body) {
+        return request(() -> http.patch().uri(uri)
+                .headers(headers -> headers.setBearerAuth(access.accessToken(user, ConnectionService.DRIVE)))
+                .contentType(type).body(body).retrieve().body(JsonNode.class));
+    }
+
     public byte[] downloadClassroomMaterial(UUID user, URI uri) {
         return request(() -> http.get().uri(uri).headers(headers -> headers.setBearerAuth(
                 access.accessToken(user, ConnectionService.CLASSROOM, GoogleWorkspaceAccess.DRIVE_READ)))

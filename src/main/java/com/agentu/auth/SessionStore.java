@@ -51,6 +51,10 @@ class SessionStore {
      * @return the token and its expiry
      */
     Issued issue(UUID userId) {
+        return issue(userId, null);
+    }
+
+    Issued issue(UUID userId, String photoUrl) {
         Objects.requireNonNull(userId, "userId");
 
         byte[] bytes = new byte[TOKEN_BYTES];
@@ -58,7 +62,7 @@ class SessionStore {
         String token = TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Instant issuedAt = clock.instant();
         Instant expiresAt = issuedAt.plus(ttl);
-        sessions.put(token, new Session(userId, issuedAt, expiresAt));
+        sessions.put(token, new Session(userId, issuedAt, expiresAt, photoUrl));
 
         // Postcondition and invariant: the token is stored and the lifetime is positive.
         assert sessions.containsKey(token);
@@ -103,7 +107,7 @@ class SessionStore {
     }
 
     /** Stored session. */
-    record Session(UUID userId, Instant issuedAt, Instant expiresAt) {
+    record Session(UUID userId, Instant issuedAt, Instant expiresAt, String photoUrl) {
     }
 
     /** Result of issuing a token. */

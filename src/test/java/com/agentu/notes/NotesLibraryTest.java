@@ -55,6 +55,16 @@ class NotesLibraryTest {
             assertThat(saved.fileId()).isEqualTo("mock-drive-" + ids[1]);
             assertThat(drive.save(ids[0], ids[1])).isEqualTo(saved);
             assertThat(context.getBean(AtomicInteger.class).get()).isEqualTo(2);
+
+            // A prior release stored the Drive ID without a PDF marker.
+            context.getBean(EntityManagerFactory.class).runInTransaction(database ->
+                    database.createQuery("update DriveSave set pdfSaved = null where notesId = :id")
+                            .setParameter("id", ids[1]).executeUpdate());
+            var legacy = drive.status(ids[1]);
+            assertThat(legacy.status()).isEqualTo(NotesDriveService.Status.LEGACY_TEXT);
+            assertThat(legacy.fileId()).isEqualTo(saved.fileId());
+            assertThat(drive.save(ids[0], ids[1])).isEqualTo(saved);
+            assertThat(context.getBean(AtomicInteger.class).get()).isEqualTo(3);
         }
     }
 

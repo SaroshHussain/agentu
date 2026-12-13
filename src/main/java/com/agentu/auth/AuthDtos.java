@@ -25,6 +25,7 @@ public final class AuthDtos {
             String userId,
             String email,
             String displayName,
+            String photoUrl,
             List<String> grantedScopes
     ) {
     }

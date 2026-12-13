@@ -89,7 +89,9 @@ class AuthController {
                 session.expiresAt(),
                 profile.id().toString(),
                 profile.email(),
-                profile.displayName(), sessions.grantedScopes(profile.id()));
+                profile.displayName(),
+                sessionStore.find(session.token()).map(SessionStore.Session::photoUrl).orElse(null),
+                sessions.grantedScopes(profile.id()));
     }
 
     /**

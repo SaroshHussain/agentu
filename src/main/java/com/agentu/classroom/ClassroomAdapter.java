@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.agentu.assignment.AssignmentAttachment;
 import com.agentu.common.persistence.AssignmentStatus;
 
 /** Port for Classroom snapshots and material downloads. */
@@ -28,7 +29,16 @@ public interface ClassroomAdapter {
     }
 
     record Assignment(String externalId, String courseExternalId, String title, String instructions,
-                      String attachmentText, Instant dueAt, AssignmentStatus status) {
+                      String attachmentText, Instant dueAt, AssignmentStatus status,
+                      List<AssignmentAttachment> attachments, String classroomUrl) {
+        public Assignment(String externalId, String courseExternalId, String title, String instructions,
+                          String attachmentText, Instant dueAt, AssignmentStatus status) {
+            this(externalId, courseExternalId, title, instructions, attachmentText, dueAt, status, List.of(), null);
+        }
+
+        public Assignment {
+            attachments = attachments == null ? List.of() : List.copyOf(attachments);
+        }
     }
 
     record Material(String externalId, String courseExternalId, String title, String fileName,

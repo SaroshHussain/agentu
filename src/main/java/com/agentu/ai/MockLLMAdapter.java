@@ -24,6 +24,11 @@ class MockLLMAdapter implements LLMAdapter {
         };
     }
 
+    @Override
+    public String generateAssignmentSolution(String prompt) {
+        throw new IllegalStateException("Groq is required for assignment solutions");
+    }
+
     private String mockDraft(String prompt) {
         int start = prompt.indexOf("Assignment:");
         String assignment = start < 0 ? prompt : prompt.substring(start);
