@@ -27,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  * has a message id unique for that student, and the returned counts describe this one sync.</p>
  */
 @Service
-class JobSyncService {
+public class JobSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(JobSyncService.class);
 
