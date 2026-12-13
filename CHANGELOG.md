@@ -68,6 +68,12 @@ All notable changes to the AgentU backend are recorded here. The format follows
   outside a request so scheduled work still resolves a user.
 - Z0: README documents the CI quality gate and how to read the coverage artifact.
 
+### Fixed
+
+- Z3: `Notification.message` now has room for the longest formatted text
+  (1000 characters), so a valid 255-character title cannot fail the insert and
+  lose a reminder. `longTitlesStillFitTheMessageColumn` covers the bound.
+
 ## [0.1.0] - M1 foundation
 
 ### Added

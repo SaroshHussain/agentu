@@ -138,6 +138,11 @@ same event is therefore harmless.
    `DeadlineSoonEvent` per assignment.
 3. With both off, the scheduler does nothing for that student.
 
+Auto-sync therefore also lets the existing M4 automation queue a draft for each
+newly imported assignment. With the `groq` profile active, that sends the
+assignment text to Groq. Turning the switch off stops future scheduler runs; it
+does not cancel a draft that was already queued or recall text already sent.
+
 The reminder is claimed once per assignment by the existing
 `deadline_reminder_records` table, so the scheduler does not repeat the same
 message every half hour.

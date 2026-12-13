@@ -29,7 +29,11 @@ public class Notification extends PersistentEntity {
     @Column(name = "subject_id", nullable = false)
     private UUID subjectId;
 
-    @Column(nullable = false)
+    /**
+     * Bell text. The prefixes plus the longest title, role, company and location fields stay well
+     * under this limit, so a formatted message cannot fail the insert and lose a reminder.
+     */
+    @Column(nullable = false, length = 1000)
     private String message;
 
     @Column(nullable = false)
