@@ -9,6 +9,9 @@ public interface GmailAdapter {
 
     List<Message> listMessages(UUID userId);
 
-    record Message(String externalId, String subject, String body, Instant receivedAt) {
+    record Message(String externalId, String subject, String body, Instant receivedAt, String sender) {
+        public Message(String externalId, String subject, String body, Instant receivedAt) {
+            this(externalId, subject, body, receivedAt, null);
+        }
     }
 }

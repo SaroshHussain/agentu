@@ -3,7 +3,7 @@ package com.agentu.notes;
 import java.util.List;
 import java.util.Locale;
 
-final class NotesContent {
+public final class NotesContent {
 
     private static final List<String> HEADINGS = List.of("Overview", "Key concepts", "Important definitions",
             "Practical explanations", "Final summary");
@@ -45,6 +45,56 @@ final class NotesContent {
                 bullets(concepts.stream().filter(NotesContent::isDefinition).toList(), "Review the key concepts above."),
                 bullets(practical, "Review how the key concepts apply to the lecture topic."),
                 summary).strip();
+    }
+
+    public static Sections sections(String content) {
+        var overview = new StringBuilder();
+        var concepts = new StringBuilder();
+        var definitions = new StringBuilder();
+        var example = new StringBuilder();
+        var summary = new StringBuilder();
+        String section = "";
+        for (String line : content.lines().toList()) {
+            String heading = line.strip().toLowerCase(Locale.ROOT);
+            if (heading.equals("## overview")) {
+                section = "overview";
+            } else if (heading.equals("## key concepts")) {
+                section = "concepts";
+            } else if (heading.equals("## important definitions")) {
+                section = "definitions";
+            } else if (heading.equals("## practical explanations")) {
+                section = "example";
+            } else if (heading.equals("## final summary")) {
+                section = "summary";
+            } else {
+                switch (section) {
+                    case "overview" -> append(overview, line);
+                    case "concepts" -> append(concepts, line);
+                    case "definitions" -> append(definitions, line);
+                    case "example" -> append(example, line);
+                    case "summary" -> append(summary, line);
+                    default -> {
+                    }
+                }
+            }
+        }
+        return new Sections(value(overview), value(concepts), value(definitions), value(example), value(summary));
+    }
+
+    private static void append(StringBuilder target, String line) {
+        if (!line.isBlank()) {
+            if (!target.isEmpty()) {
+                target.append('\n');
+            }
+            target.append(line.strip());
+        }
+    }
+
+    private static String value(StringBuilder value) {
+        return value.isEmpty() ? "Not available." : value.toString();
+    }
+
+    public record Sections(String overview, String concepts, String definitions, String example, String summary) {
     }
 
     private static boolean hasHeading(String text, String heading) {

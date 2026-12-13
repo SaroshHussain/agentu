@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -21,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
  * means replacing this one class because the rest of Z2 only depends on {@link GmailAdapter}.</p>
  */
 @Component
+@Profile("!google-oauth")
 class MockGmailAdapter implements GmailAdapter {
 
     private static final String FIXTURE = "mock/emails.json";

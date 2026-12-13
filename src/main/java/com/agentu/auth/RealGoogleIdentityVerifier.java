@@ -2,13 +2,17 @@ package com.agentu.auth;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import com.agentu.google.GoogleWorkspaceAccess;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -32,6 +36,7 @@ import org.springframework.web.client.RestTemplate;
 @Profile("google-oauth")
 class RealGoogleIdentityVerifier implements GoogleIdentityVerifier {
 
+    private static final Logger log = LoggerFactory.getLogger(RealGoogleIdentityVerifier.class);
     private static final Set<String> GOOGLE_ISSUERS = Set.of("accounts.google.com", "https://accounts.google.com");
 
     private final ClientRegistration google;
@@ -75,14 +80,26 @@ class RealGoogleIdentityVerifier implements GoogleIdentityVerifier {
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                     .body(fields).retrieve().body(TokenResponse.class);
         } catch (RestClientResponseException exception) {
+            log.warn("Google OAuth code exchange returned HTTP {}", exception.getStatusCode().value());
             if (exception.getStatusCode().is4xxClientError()) {
                 throw rejected();
             }
             throw new GoogleUnavailableException();
         } catch (RestClientException exception) {
+            log.warn("Google OAuth code exchange could not complete ({})", exception.getClass().getSimpleName());
             throw new GoogleUnavailableException();
         }
-        return verifyIdToken(tokens == null ? null : tokens.idToken(), requestedDisplayName);
+        if (tokens == null || tokens.idToken() == null || tokens.idToken().isBlank()) {
+            log.warn("Google OAuth code exchange returned no ID token");
+            throw rejected();
+        }
+        Identity identity = verifyIdToken(tokens.idToken(), requestedDisplayName);
+        if (tokens.accessToken() == null || tokens.accessToken().isBlank()) {
+            return identity;
+        }
+        Instant expiresAt = tokens.expiresIn() == null ? Instant.EPOCH : Instant.now().plusSeconds(tokens.expiresIn());
+        return identity.withTokens(new GoogleWorkspaceAccess.Tokens(tokens.accessToken(), tokens.refreshToken(),
+                expiresAt, GoogleWorkspaceAccess.parseScopes(tokens.scope())));
     }
 
     @Override
@@ -94,6 +111,7 @@ class RealGoogleIdentityVerifier implements GoogleIdentityVerifier {
         try {
             jwt = verifier.decode(token);
         } catch (JwtException | IllegalArgumentException exception) {
+            log.warn("Google OAuth ID token validation failed ({})", exception.getClass().getSimpleName());
             throw rejected();
         }
         return fromClaims(jwt.getClaims());
@@ -124,7 +142,9 @@ class RealGoogleIdentityVerifier implements GoogleIdentityVerifier {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    private record TokenResponse(@JsonProperty("id_token") String idToken) {
+    private record TokenResponse(@JsonProperty("id_token") String idToken,
+            @JsonProperty("access_token") String accessToken, @JsonProperty("refresh_token") String refreshToken,
+            @JsonProperty("expires_in") Long expiresIn, String scope) {
     }
 
     private static class GoogleUnavailableException extends ApiException {

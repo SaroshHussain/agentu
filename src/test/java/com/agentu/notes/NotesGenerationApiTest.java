@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotesGenerationApiTest {
 
     @Test
-    void syncGeneratesOneNotePerSupportedMaterialThroughM2() throws Exception {
+    void syncDoesNotGenerateNotesUntilTheOwnerRequestsThem() throws Exception {
         try (var context = new SpringApplicationBuilder(AgentUApplication.class)
                 .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:s2-api",
                         "--spring.jpa.hibernate.ddl-auto=create-drop");
@@ -42,6 +42,13 @@ class NotesGenerationApiTest {
             String token = signIn(client, port, "notes-owner");
             String other = signIn(client, port, "notes-stranger");
             assertThat(send(client, port, "/api/sync", token, "").statusCode()).isEqualTo(200);
+            Thread.sleep(1500);
+            assertThat((List<?>) JsonPath.read(send(client, port, "/api/notes", token, null).body(), "$")).isEmpty();
+            var dashboard = send(client, port, "/api/dashboard", token, null);
+            assertThat(dashboard.statusCode()).isEqualTo(200);
+            assertThat(dashboard.body()).contains("\"jobs\"", "\"courses\"", "\"assignments\"",
+                    "\"materials\"", "\"notes\"", "\"submitted\"");
+            assertThat(send(client, port, "/api/dashboard", other, null).statusCode()).isEqualTo(200);
 
             List<Map<String, Object>> courses = JsonPath.read(send(client, port, "/api/courses", token, null).body(), "$");
             String databaseCourse = courses.stream().filter(c -> c.get("title").equals("Database Systems"))
@@ -50,7 +57,7 @@ class NotesGenerationApiTest {
                     .findFirst().orElseThrow().get("id").toString();
             List<Map<String, Object>> softwareMaterials = JsonPath.read(send(client, port,
                     "/api/courses/" + softwareCourse + "/materials", token, null).body(), "$");
-            String unsupportedId = softwareMaterials.stream().filter(m -> m.get("contentType").equals("text/plain"))
+            String unsupportedId = softwareMaterials.stream().filter(m -> m.get("contentType").equals("application/zip"))
                     .findFirst().orElseThrow().get("id").toString();
             var unsupported = send(client, port, "/api/notes", token,
                     "{\"materialId\":\"" + unsupportedId + "\"}");
@@ -65,27 +72,37 @@ class NotesGenerationApiTest {
             var started = first.get();
             assertThat(started.statusCode()).isEqualTo(202);
             String taskId = JsonPath.read(started.body(), "$.taskId");
+            assertThat(started.body()).contains("\"operationId\":\"" + taskId + "\"", "\"status\":\"QUEUED\"");
             assertThat((String) JsonPath.read(second.get().body(), "$.taskId")).isEqualTo(taskId);
             assertThat(send(client, port, path, other, material).statusCode()).isEqualTo(404);
             assertThat(send(client, port, "/api/tasks/" + taskId, other, null).statusCode()).isEqualTo(404);
 
             long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-            while (events.size() < 2 && System.nanoTime() < end) {
+            while (events.isEmpty() && System.nanoTime() < end) {
                 Thread.sleep(75);
             }
-            assertThat(events).hasSize(2);
+            assertThat(events).hasSize(1);
             assertThat(send(client, port, "/api/tasks/" + taskId, token, null).body()).contains("DONE");
+            String generation = send(client, port, "/api/notes/generation?operationId=" + taskId, token, null).body();
+            assertThat(generation).contains("\"status\":\"SUCCEEDED\"", "\"note\"", "\"driveStatus\":\"LOCAL\"");
+            String dashboardAfterGeneration = send(client, port, "/api/dashboard", token, null).body();
+            assertThat(dashboardAfterGeneration).contains("\"driveStatus\":\"LOCAL\"",
+                    "\"overview\"", "\"concepts\"", "\"definitions\"", "\"example\"", "\"summary\"");
             String results = send(client, port, path + "?taskId=" + taskId + "&courseId=" + databaseCourse
                     + "&q=left%20join", token, null).body();
             assertThat(results).contains("## Overview", "## Key concepts", "## Important definitions",
                     "## Practical explanations", "## Final summary", "LEFT JOIN");
             String noteId = JsonPath.read(results, "$[0].id");
+            assertThat(send(client, port, path + "/" + noteId, token, null).body())
+                    .contains("\"status\":\"SAVED\"");
             assertThat(send(client, port, path + "/" + noteId, other, null).statusCode()).isEqualTo(404);
+            assertThat(send(client, port, path + "/drive-retry", token, "{\"noteId\":\"" + noteId + "\"}").body())
+                    .contains("\"id\":\"" + noteId + "\"", "\"driveStatus\":\"LOCAL\"");
             assertThat(send(client, port, path + "/" + noteId + "/save-to-drive", token, "").body())
                     .contains("SAVED", "sample-drive-");
             assertThat(send(client, port, path + "?taskId=" + taskId, other, null).body()).isEqualTo("[]");
             assertThat(send(client, port, "/api/sync", token, "").statusCode()).isEqualTo(200);
-            assertThat((List<?>) JsonPath.read(send(client, port, path, token, null).body(), "$")).hasSize(2);
+            assertThat((List<?>) JsonPath.read(send(client, port, path, token, null).body(), "$")).hasSize(1);
             assertThat(events).extracting(NotesReadyEvent::notesId).contains(UUID.fromString(noteId));
         }
     }

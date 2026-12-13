@@ -38,8 +38,12 @@ class GroqDraftAdapterTest {
         try {
             var endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/openai/v1/chat/completions");
             var adapter = new GroqDraftAdapter((type, prompt) -> "mock notes", "fixture-key", "fixture-model", endpoint);
-            assertThat(adapter.generate(TaskType.NOTES, "notes")).isEqualTo("mock notes");
+            assertThat(adapter.generate(TaskType.QUIZ, "quiz")).isEqualTo("mock notes");
             assertThat(request.get()).isNull();
+            assertThat(adapter.generate(TaskType.NOTES, "Lecture: Android lifecycle"))
+                    .isEqualTo("Draft answer\nStep-by-step explanation");
+            assertThat(request.get().path("messages").path(0).path("content").asString())
+                    .isEqualTo("Lecture: Android lifecycle");
 
             String prompt = "Assignment instructions\nAttachment text";
             assertThat(adapter.generate(TaskType.SOLVE, prompt)).isEqualTo("Draft answer\nStep-by-step explanation");

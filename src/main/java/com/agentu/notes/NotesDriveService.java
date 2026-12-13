@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class NotesDriveService {
+public class NotesDriveService {
 
     private static final Logger log = LoggerFactory.getLogger(NotesDriveService.class);
 
@@ -67,10 +67,10 @@ class NotesDriveService {
         return new SaveStatus(Status.SAVED, save.fileId(), null);
     }
 
-    enum Status {
+    public enum Status {
         NOT_SAVED, FAILED, SAVED
     }
 
-    record SaveStatus(Status status, String fileId, String error) {
+    public record SaveStatus(Status status, String fileId, String error) {
     }
 }

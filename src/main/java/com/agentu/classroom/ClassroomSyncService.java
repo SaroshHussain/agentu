@@ -11,6 +11,7 @@ import com.agentu.common.persistence.Assignment;
 import com.agentu.common.persistence.Course;
 import com.agentu.common.persistence.CourseMaterial;
 import com.agentu.common.persistence.UserAccount;
+import com.agentu.dashboard.ClassroomDashboardCache;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,11 +26,14 @@ class ClassroomSyncService {
     private final ClassroomAdapter adapter;
     private final EntityManager database;
     private final ApplicationEventPublisher publisher;
+    private final ClassroomDashboardCache classroomCache;
 
-    ClassroomSyncService(ClassroomAdapter adapter, EntityManager database, ApplicationEventPublisher publisher) {
+    ClassroomSyncService(ClassroomAdapter adapter, EntityManager database, ApplicationEventPublisher publisher,
+            ClassroomDashboardCache classroomCache) {
         this.adapter = adapter;
         this.database = database;
         this.publisher = publisher;
+        this.classroomCache = classroomCache;
     }
 
     @Transactional
@@ -67,14 +71,15 @@ class ClassroomSyncService {
             }
         }
 
-        if (!events.isEmpty()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                classroomCache.markSynced(userId);
+                if (!events.isEmpty()) {
                     events.forEach(publisher::publishEvent);
                 }
-            });
-        }
+            }
+        });
         return new Result(courses.size(), newAssignments, newMaterials);
     }
 
@@ -125,12 +130,14 @@ class ClassroomSyncService {
 
     private UUID saveMaterial(Course course, ClassroomAdapter.Material source) {
         int matched = database.createQuery("""
-                update CourseMaterial m set m.title = :title, m.fileName = :fileName, m.contentType = :contentType
+                update CourseMaterial m set m.title = :title, m.fileName = :fileName, m.contentType = :contentType,
+                    m.lectureKey = :lectureKey
                 where m.course.id = :course and m.externalId = :externalId
                 """)
                 .setParameter("title", source.title())
                 .setParameter("fileName", source.fileName())
                 .setParameter("contentType", source.contentType())
+                .setParameter("lectureKey", source.lectureKey())
                 .setParameter("course", course.getId())
                 .setParameter("externalId", source.externalId())
                 .executeUpdate();
@@ -138,7 +145,7 @@ class ClassroomSyncService {
             return null;
         }
         var material = new CourseMaterial(course, source.externalId(), source.title(),
-                source.fileName(), source.contentType());
+                source.fileName(), source.contentType(), source.lectureKey());
         database.persist(material);
         return material.getId();
     }

@@ -32,6 +32,10 @@ public interface ClassroomAdapter {
     }
 
     record Material(String externalId, String courseExternalId, String title, String fileName,
-                    String contentType) {
+                    String contentType, String lectureKey) {
+        public Material(String externalId, String courseExternalId, String title, String fileName,
+                        String contentType) {
+            this(externalId, courseExternalId, title, fileName, contentType, null);
+        }
     }
 }

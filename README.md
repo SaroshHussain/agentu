@@ -40,6 +40,19 @@ Call `GET /api/health` to verify the connection. Expect HTTP 200 and
 `{"status":"UP"}`. If Android blocks HTTP, allow it in the mobile project's
 debug configuration.
 
+The backend exposes `GET /api/dashboard` for the Android live snapshot. It
+combines the signed-in student's jobs, courses, assignments, lecture materials,
+and notes. New notes are automatically passed to the Drive adapter after
+generation, and the scheduled auto-sync checks both Classroom and Gmail when
+the student's auto-sync setting is enabled.
+For Android, notes use `POST /api/notes`,
+`GET /api/notes/generation?operationId=...`, and
+`POST /api/notes/drive-retry`.
+
+The `google-oauth` profile enables the Gmail, Classroom, and Drive APIs.
+The default profile uses demo fixtures. Android requires an HTTPS backend URL.
+See the [Android setup](../AgentU-Android/README.md#run-with-google-workspace).
+
 ## Sign in and manage connections (Z1)
 
 Z1 adds mock Google sign-in, short-lived AgentU bearer sessions, the current
@@ -76,8 +89,28 @@ See [`docs/authentication.md`](docs/authentication.md) for the full walkthrough
 and [`docs/error-handling.md`](docs/error-handling.md) for the error envelope.
 
 Sessions live in memory and last eight hours by default
-(`agentu.auth.session-ttl`). Restarting the backend revokes every session by
-design, so the client simply signs in again.
+(`agentu.auth.session-ttl`). The Android app keeps its AgentU bearer encrypted
+with Android Keystore and validates it on launch. Restarting the backend still
+revokes every session, so users must sign in again after a backend restart.
+
+### Classroom cache and local Redis
+
+The dashboard caches each account's Classroom projection in Redis for four
+hours. H2 remains the durable source of truth; if Redis is unavailable, the
+backend serves the persisted H2 records and logs the cache outage. A successful
+`POST /api/sync` invalidates that account's snapshot only after the database
+transaction commits, and the next dashboard read repopulates it. Redis uses
+AOF persistence and a named volume in the local setup.
+
+Start the local Redis service from this repository with:
+
+```sh
+docker compose -f compose.redis.yaml up -d
+docker compose -f compose.redis.yaml exec -T redis redis-cli ping
+```
+
+The default backend URL is `redis://localhost:6379`. Set `AGENTU_REDIS_URL` to
+the Redis service URL when running the backend elsewhere.
 
 ### Use Google OAuth locally
 
@@ -116,9 +149,34 @@ empty redirect URI by default. Override `agentu.auth.google.mobile-redirect-uri`
 if the mobile client uses an explicit URI.
 
 The Google profile stores its data in `./data/agentu-google.mv.db` by default,
-so local Google users have a separate database from demo users. The sign-in
-flow issues an AgentU bearer session. Classroom, Gmail, and Drive still use
-their mock adapters.
+so local Google users have a separate database from demo users.
+
+Enable Gmail API, Google Classroom API, and Google Drive API in the Google
+Cloud project for the OAuth client. Configure its consent screen and add your
+Google account as a test user if the app is in testing. For browser sign-in,
+the profile requests Gmail read access, student Classroom read access, Drive
+file creation, and Drive read access for course attachments. Set
+`AGENTU_GOOGLE_WORKSPACE_SCOPES` to a space-separated list to customize the
+browser permissions. Each user must grant the scopes required for their
+features.
+
+Use the returned AgentU bearer with these endpoints.
+
+| Endpoint | Live behavior |
+| --- | --- |
+| `POST /api/jobs/sync` | Scans up to 30 recent Gmail messages matching job-related terms and imports recognized listings |
+| `POST /api/sync` | Imports active student courses, published coursework, submission states, and PDF, DOCX, and PPTX attachments |
+| `POST /api/notes/drive-retry` | Saves an existing note as a text file in the user's Drive or returns its existing save |
+
+Google access and refresh tokens are kept in backend memory per verified
+account. Sign in again after a backend restart. Enable the `groq` profile alongside `google-oauth` to generate notes from
+Classroom material with Groq. The backend accepts PDF, DOCX, PPTX, XLSX,
+plain text, Markdown, and CSV, and can export Google Docs, Slides, and Sheets
+when Drive read access is granted. Scanned PDFs without text, external
+videos, and unsupported attachments cannot be summarized by this text pipeline.
+New lecture materials are imported without starting note generation. Students
+choose a supported item and select **Generate study notes**; the app then
+groups notes by course and Classroom post and opens saved notes in Drive.
 
 ## Quizzes (M3)
 
@@ -135,8 +193,8 @@ Call these routes with an AgentU bearer token.
 
 ## Find jobs in Gmail (Z2)
 
-Z2 imports job emails into the Jobs list. Gmail is mocked from the S0 fixtures
-in `mock/emails.json`, so the demo is repeatable without OAuth credentials:
+Z2 imports job emails into the Jobs list. The default profile reads the S0
+fixtures in `mock/emails.json`, so the demo is repeatable without OAuth credentials:
 three of the six emails are jobs and three are ordinary student mail.
 
 | Method | Path | Auth | Purpose |
@@ -280,5 +338,8 @@ Set `GROQ_MODEL` to select another chat model.
 
 With that profile active, assignment instructions and attachment text are sent
 to the Groq Chat Completions API. Other AI tasks continue to use the mock
-provider. Combine the `groq` and `google-oauth` profiles to use real
-Google sign-in in the same process.
+provider except for lecture notes, which also use Groq. Set
+`GROQ_API_KEY_FILE` to a mounted secret file when deploying in a container.
+Set `AGENTU_AI_GROQ_ASSIGNMENT_DRAFTS=false` to use Groq for notes only.
+Combine `groq` and `google-oauth` to import Classroom materials and save
+notes to Drive.

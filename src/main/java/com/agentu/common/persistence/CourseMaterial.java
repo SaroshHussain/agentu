@@ -30,10 +30,18 @@ public class CourseMaterial extends PersistentEntity {
     @Column(nullable = false)
     private String contentType;
 
+    private String lectureKey;
+
     protected CourseMaterial() {
     }
 
     public CourseMaterial(Course course, String externalId, String title, String fileName, String contentType) {
+        this(course, externalId, title, fileName, contentType, null);
+    }
+
+    public CourseMaterial(Course course, String externalId, String title, String fileName, String contentType,
+                          String lectureKey) {
+        this.lectureKey = lectureKey;
         this.course = Objects.requireNonNull(course, "course");
         this.externalId = Objects.requireNonNull(externalId, "externalId");
         this.title = Objects.requireNonNull(title, "title");
@@ -55,6 +63,10 @@ public class CourseMaterial extends PersistentEntity {
 
     public String getFileName() {
         return fileName;
+    }
+
+    public String getLectureKey() {
+        return lectureKey;
     }
 
     public String getContentType() {

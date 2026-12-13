@@ -15,6 +15,8 @@ import com.agentu.auth.persistence.UserAccountRepository;
 import com.agentu.common.persistence.AccountConnection;
 import com.agentu.common.persistence.ConnectionService;
 import com.agentu.common.persistence.UserAccount;
+import com.agentu.google.GoogleWorkspaceAccess;
+import org.springframework.beans.factory.ObjectProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -34,9 +36,13 @@ class ConnectionManager {
     private final UserAccountRepository users;
     private final AccountConnectionRepository connections;
 
-    ConnectionManager(UserAccountRepository users, AccountConnectionRepository connections) {
+    private final ObjectProvider<GoogleWorkspaceAccess> workspace;
+
+    ConnectionManager(UserAccountRepository users, AccountConnectionRepository connections,
+                      ObjectProvider<GoogleWorkspaceAccess> workspace) {
         this.users = users;
         this.connections = connections;
+        this.workspace = workspace;
     }
 
     /**
@@ -50,6 +56,15 @@ class ConnectionManager {
         Objects.requireNonNull(userId, "userId");
         UserAccount user = requireUser(userId);
 
+        GoogleWorkspaceAccess google = workspace.getIfAvailable();
+        if (google != null) {
+            return Arrays.stream(ConnectionService.values())
+                    .map(service -> {
+                        boolean connected = google.connected(userId, service);
+                        return new AuthDtos.ConnectionView(wireName(service), connected,
+                                connected ? user.getEmail() : null);
+                    }).toList();
+        }
         Map<ConnectionService, AccountConnection> rows = connections.findByUser_Id(userId).stream()
                 .collect(Collectors.toMap(
                         AccountConnection::getService,
@@ -85,6 +100,11 @@ class ConnectionManager {
         ConnectionService service = parse(serviceName);
         UserAccount user = requireUser(userId);
 
+        GoogleWorkspaceAccess google = workspace.getIfAvailable();
+        if (google != null) {
+            google.connect(userId, service);
+            return new AuthDtos.ConnectionView(wireName(service), true, user.getEmail());
+        }
         Optional<AccountConnection> existing = connections.findByUser_IdAndService(userId, service);
         if (existing.isPresent() && existing.get().isConnected()) {
             return new AuthDtos.ConnectionView(wireName(service), true, user.getEmail());
@@ -113,6 +133,11 @@ class ConnectionManager {
         ConnectionService service = parse(serviceName);
         requireUser(userId);
 
+        GoogleWorkspaceAccess google = workspace.getIfAvailable();
+        if (google != null) {
+            google.disconnect(userId, service);
+            return;
+        }
         long removed = connections.deleteByUser_IdAndService(userId, service);
         log.info("Disconnected service {} for user {} ({} row(s) removed)", service, userId, removed);
     }

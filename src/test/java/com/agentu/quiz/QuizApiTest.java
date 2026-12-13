@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class QuizApiTest {
 
     @Test
-    void notesAutomaticallyGenerateOneQuizThatOnlyItsOwnerCanReadAndScore() throws Exception {
+    void manuallyGeneratedNotesAutomaticallyGenerateOneQuizThatOnlyItsOwnerCanReadAndScore() throws Exception {
         var events = new CopyOnWriteArrayList<QuizReadyEvent>();
         try (var context = new SpringApplicationBuilder(AgentUApplication.class)
                 .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:quiz-api",
@@ -46,6 +46,25 @@ class QuizApiTest {
             String owner = api.signIn("quiz-owner");
             String stranger = api.signIn("quiz-stranger");
             assertThat(api.send("/api/sync", owner, "").statusCode()).isEqualTo(200);
+
+            List<Map<String, Object>> courses = JsonPath.read(api.send("/api/courses", owner, null).body(), "$");
+            int requestedNotes = 0;
+            for (Map<String, Object> course : courses) {
+                String courseId = course.get("id").toString();
+                List<Map<String, Object>> materials = JsonPath.read(
+                        api.send("/api/courses/" + courseId + "/materials", owner, null).body(), "$");
+                for (Map<String, Object> material : materials) {
+                    if (List.of("application/pdf",
+                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                            .contains(material.get("contentType"))) {
+                        var started = api.send("/api/notes", owner,
+                                "{\"materialId\":\"" + material.get("id") + "\"}");
+                        assertThat(started.statusCode()).isIn(200, 202);
+                        requestedNotes++;
+                    }
+                }
+            }
+            assertThat(requestedNotes).isEqualTo(2);
 
             long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
             while (events.size() < 2 && System.nanoTime() < deadline) {

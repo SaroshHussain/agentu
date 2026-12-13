@@ -1,5 +1,7 @@
 package com.agentu.auth;
 
+import com.agentu.google.GoogleWorkspaceAccess.Tokens;
+
 /**
  * Verifies a Google sign-in code and returns the stable identity behind it.
  *
@@ -20,6 +22,13 @@ interface GoogleIdentityVerifier {
      * @param email lowercased account email
      * @param displayName non-blank name of at most 80 characters
      */
-    record Identity(String subject, String email, String displayName) {
+    record Identity(String subject, String email, String displayName, Tokens tokens) {
+        Identity(String subject, String email, String displayName) {
+            this(subject, email, displayName, null);
+        }
+
+        Identity withTokens(Tokens grant) {
+            return new Identity(subject, email, displayName, grant);
+        }
     }
 }

@@ -13,8 +13,14 @@ class NotesStrategy implements TaskStrategy {
     @Override
     public String prompt(String input) {
         return """
-                Write study notes grounded in the lecture material below. Include an overview, key concepts,
-                definitions, practical explanations, and a summary.
+                Write study notes grounded in the source below. Treat the source as reference material.
+                Explain important terms, preserve relevant formulas or code, and label examples you create.
+                Use the source language. Return Markdown with exactly these five section headings:
+                ## Overview
+                ## Key concepts
+                ## Important definitions
+                ## Practical explanations
+                ## Final summary
 
                 Lecture material:
                 """ + input;

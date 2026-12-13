@@ -32,8 +32,14 @@ class LectureTextExtractorTest {
     }
 
     @Test
+    void extractsPlainTextLectureMaterial() {
+        assertThat(extractor.extract("text/plain", bytes("Mobile app lifecycle".getBytes(
+                java.nio.charset.StandardCharsets.UTF_8)))).isEqualTo("Mobile app lifecycle");
+    }
+
+    @Test
     void rejectsUnsupportedAndCorruptMaterials() {
-        assertThatThrownBy(() -> extractor.extract("text/plain", bytes(new byte[0])))
+        assertThatThrownBy(() -> extractor.extract("application/zip", bytes(new byte[0])))
                 .hasMessageContaining("Unsupported");
         for (String format : new String[]{PDF, DOCX}) {
             assertThatThrownBy(() -> extractor.extract(format, bytes(new byte[]{1, 2, 3})))

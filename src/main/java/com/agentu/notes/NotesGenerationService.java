@@ -46,7 +46,7 @@ class NotesGenerationService {
             throw new MaterialException(HttpStatus.NOT_FOUND, "MATERIAL_NOT_FOUND", "Lecture material was not found");
         }
 
-        // The material lock serializes manual and automatic submission across transactions.
+        // The material lock serializes concurrent submissions for this material.
         var generation = database.find(NotesGeneration.class, materialId);
         if (generation != null) {
             if (generation.noteId() != null
@@ -82,10 +82,31 @@ class NotesGenerationService {
         return generation == null ? null : generation.noteId();
     }
 
+    @Transactional(readOnly = true)
+    public Progress progress(UUID userId, UUID taskId) {
+        var generation = database.createQuery("""
+                select g from NotesGeneration g where g.userId = :user and g.taskId = :task
+                """, NotesGeneration.class)
+                .setParameter("user", userId)
+                .setParameter("task", taskId)
+                .getSingleResultOrNull();
+        var task = database.find(AiTask.class, taskId);
+        if (generation == null || task == null) {
+            throw new GenerationNotFoundException();
+        }
+        String status = switch (task.getStatus()) {
+            case QUEUED -> "QUEUED";
+            case RUNNING -> "RUNNING";
+            case FAILED -> "FAILED";
+            case DONE -> generation.noteId() == null ? "RUNNING" : "SUCCEEDED";
+        };
+        return new Progress(taskId.toString(), status, generation.noteId());
+    }
+
     private UUID submit(UUID userId, CourseMaterial material) {
         if (!extractor.supports(material.getContentType())) {
             throw new MaterialException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MATERIAL",
-                    "Unsupported lecture file format. Use PDF or DOCX.");
+                    "Unsupported lecture file format. Use PDF, DOCX, PPTX, XLSX, or a text file.");
         }
 
         String text;
@@ -103,10 +124,20 @@ class NotesGenerationService {
     record Submission(UUID taskId, UUID noteId) {
     }
 
+    record Progress(String operationId, String status, UUID noteId) {
+    }
+
     static final class MaterialException extends ApiException {
 
         MaterialException(HttpStatus status, String code, String message) {
             super(status, code, message);
+        }
+    }
+
+    private static final class GenerationNotFoundException extends ApiException {
+
+        GenerationNotFoundException() {
+            super(HttpStatus.NOT_FOUND, "GENERATION_NOT_FOUND", "The notes generation was not found.");
         }
     }
 }

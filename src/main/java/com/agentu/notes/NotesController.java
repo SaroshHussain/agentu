@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.agentu.auth.ApiValidationException;
 import com.agentu.auth.CurrentUser;
 import com.agentu.auth.InvalidSessionException;
+import com.agentu.dashboard.DashboardController;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,22 +26,49 @@ class NotesController {
     private final NotesQuery notes;
     private final NotesDriveService drive;
     private final NotesGenerationService generation;
+    private final DashboardController dashboard;
+
 
     NotesController(CurrentUser currentUser, NotesQuery notes, NotesDriveService drive,
-                    NotesGenerationService generation) {
+                    NotesGenerationService generation, DashboardController dashboard) {
         this.currentUser = currentUser;
         this.notes = notes;
         this.drive = drive;
         this.generation = generation;
+        this.dashboard = dashboard;
     }
 
     @PostMapping
-    ResponseEntity<NotesGenerationService.Submission> generate(@RequestBody GenerationRequest request) {
+    ResponseEntity<GenerationResponse> generate(@RequestBody GenerationRequest request) {
         if (request.materialId() == null) {
             throw new ApiValidationException("materialId is required");
         }
-        var submission = generation.start(userId(), request.materialId());
-        return submission.taskId() == null ? ResponseEntity.ok(submission) : ResponseEntity.accepted().body(submission);
+        UUID user = userId();
+        var submission = generation.start(user, request.materialId());
+        if (submission.noteId() != null) {
+            return ResponseEntity.ok(new GenerationResponse(submission.taskId(), submission.noteId(), null, "SUCCEEDED",
+                    dashboard.note(user, submission.noteId())));
+        }
+        return ResponseEntity.accepted().body(new GenerationResponse(submission.taskId(), null,
+                submission.taskId().toString(), "QUEUED", null));
+    }
+
+    @GetMapping("/generation")
+    GenerationResponse progress(@RequestParam UUID operationId) {
+        UUID user = userId();
+        var progress = generation.progress(user, operationId);
+        var note = progress.noteId() == null ? null : dashboard.note(user, progress.noteId());
+        return new GenerationResponse(operationId, progress.noteId(), progress.operationId(), progress.status(), note);
+    }
+
+    @PostMapping("/drive-retry")
+    DashboardController.NoteView retryDrive(@RequestBody DriveRetryRequest request) {
+        if (request.noteId() == null) {
+            throw new ApiValidationException("noteId is required");
+        }
+        UUID user = userId();
+        drive.save(user, request.noteId());
+        return dashboard.note(user, request.noteId());
     }
 
     @GetMapping
@@ -90,5 +118,12 @@ class NotesController {
     }
 
     record GenerationRequest(UUID materialId) {
+    }
+
+    record GenerationResponse(UUID taskId, UUID noteId, String operationId, String status,
+            DashboardController.NoteView note) {
+    }
+
+    record DriveRetryRequest(UUID noteId) {
     }
 }

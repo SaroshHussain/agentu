@@ -36,6 +36,7 @@ class GoogleOAuthConfigurationTest {
                 "GOOGLE_CLIENT_SECRET", "injected-test-only")));
 
         var google = configuration.googleClientRegistration(temporary.resolve("absent.json"), "",
+                "https://www.googleapis.com/auth/classroom.coursework.me.readonly",
                 environment, JsonMapper.builder().build()).findByRegistrationId("google");
         assertThat(google.getClientId()).isEqualTo("injected-test.apps.googleusercontent.com");
         assertThat(google.getClientSecret()).isEqualTo("injected-test-only");
@@ -43,11 +44,13 @@ class GoogleOAuthConfigurationTest {
         assertThat(google.getProviderDetails().getAuthorizationUri())
                 .isEqualTo("https://accounts.google.com/o/oauth2/auth");
         assertThat(google.getProviderDetails().getTokenUri()).isEqualTo("https://oauth2.googleapis.com/token");
+        assertThat(google.getScopes()).contains("openid", "profile", "email",
+                "https://www.googleapis.com/auth/classroom.coursework.me.readonly");
     }
 
     @Test
     void fallsBackToLocalWebJsonWithoutEnvironmentCredentials() throws IOException {
-        var google = configuration.googleClientRegistration(localJson(), CALLBACK,
+        var google = configuration.googleClientRegistration(localJson(), CALLBACK, "",
                 environment(Map.of()), JsonMapper.builder().build()).findByRegistrationId("google");
         assertThat(google.getClientId()).isEqualTo("fallback-test.apps.googleusercontent.com");
         assertThat(google.getRedirectUri()).isEqualTo(CALLBACK);
@@ -58,7 +61,7 @@ class GoogleOAuthConfigurationTest {
         Path fallback = localJson();
         var environment = environment(Map.of("GOOGLE_CLIENT_ID", "env-test.apps.googleusercontent.com"));
         assertThatThrownBy(() -> configuration.googleClientRegistration(
-                fallback, CALLBACK, environment, JsonMapper.builder().build()))
+                fallback, CALLBACK, "", environment, JsonMapper.builder().build()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("required");
     }
 
@@ -70,7 +73,7 @@ class GoogleOAuthConfigurationTest {
                 "GOOGLE_REDIRECT_URI", CALLBACK,
                 "GOOGLE_TOKEN_URI", "https://example.test/token"));
         assertThatThrownBy(() -> configuration.googleClientRegistration(
-                temporary.resolve("absent.json"), "", environment, JsonMapper.builder().build()))
+                temporary.resolve("absent.json"), "", "", environment, JsonMapper.builder().build()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("GOOGLE_TOKEN_URI");
     }
 
