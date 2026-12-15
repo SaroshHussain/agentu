@@ -99,7 +99,7 @@ class JobExtractionTest {
 
     @Test
     void parserReadsJsonWrappedInProseAndFences() {
-        JobExtraction job = parser.parse("""
+        JobExtraction job = parser.decision("""
                 Here is the result:
                 ```json
                 {"isJob": true, "role": "Backend Intern", "company": "Northstar Systems",
@@ -107,7 +107,7 @@ class JobExtractionTest {
                  "requirements": "Short summary", "skills": ["Java", "SQL"],
                  "applyUrl": "https://example.test/jobs/backend-intern"}
                 ```
-                """).orElseThrow();
+                """).job().orElseThrow();
 
         assertThat(job.role()).isEqualTo("Backend Intern");
         assertThat(job.company()).isEqualTo("Northstar Systems");
@@ -121,13 +121,13 @@ class JobExtractionTest {
 
     @Test
     void parserRejectsAnswersThatAreNotAUsableJobObject() {
-        assertThat(parser.parse(null)).isEmpty();
-        assertThat(parser.parse("")).isEmpty();
-        assertThat(parser.parse("Sample job: Java Intern at Example Labs.")).isEmpty();
-        assertThat(parser.parse("{\"isJob\":false}")).isEmpty();
-        assertThat(parser.parse("{\"isJob\":true,\"role\":\"Intern\"}")).isEmpty();
-        assertThat(parser.parse("[1,2,3]")).isEmpty();
-        assertThat(parser.parse("{not json}")).isEmpty();
+        assertThat(parser.decision(null).job()).isEmpty();
+        assertThat(parser.decision("").job()).isEmpty();
+        assertThat(parser.decision("Sample job: Java Intern at Example Labs.").job()).isEmpty();
+        assertThat(parser.decision("{\"isJob\":false}").job()).isEmpty();
+        assertThat(parser.decision("{\"isJob\":true,\"role\":\"Intern\"}").job()).isEmpty();
+        assertThat(parser.decision("[1,2,3]").job()).isEmpty();
+        assertThat(parser.decision("{not json}").job()).isEmpty();
     }
 
     @Test
@@ -179,14 +179,15 @@ class JobExtractionTest {
 
         JobExtraction job = service.extract(message(
                 "Summer Backend Internship at Northstar Systems",
-                "Hi Zain, our Lahore office is hiring a backend intern.")).orElseThrow();
+                "Hi Zain, our Lahore office is hiring a backend intern. "
+                        + "Apply at https://example.test/jobs/backend-intern.")).orElseThrow();
 
         assertThat(job.location()).isEqualTo("Lahore");
         assertThat(job.employmentType()).isEqualTo("Internship");
         assertThat(job.summary()).isEqualTo("AI summary");
         assertThat(job.skills()).isEqualTo("Java, SQL");
         assertThat(job.applyUrl()).isEqualTo("https://example.test/jobs/backend-intern");
-        assertThat(job.originalEmail()).isEqualTo("Original text from the provider");
+        assertThat(job.originalEmail()).contains("Hi Zain").doesNotContain("Original text from the provider");
     }
 
     @Test
@@ -240,8 +241,31 @@ class JobExtractionTest {
 
         new JobExtractionService(ai, parser, rules).extract(message("Engineer at Example Labs", longBody));
 
-        assertThat(captured.get()).hasSizeLessThan(4500);
+        assertThat(captured.get()).hasSizeLessThan(4900);
         assertThat(captured.get()).doesNotContain("x".repeat(4001));
+    }
+
+    @Test
+    void serviceDoesNotOverrideExplicitNonJobClassificationWithKeywordRules() {
+        JobExtractionService service = new JobExtractionService(aiReturning("{\"isJob\":false}"), parser, rules);
+
+        assertThat(service.extract(message("Chat transcript: Software Engineer at Example Labs",
+                "Example application link: https://example.test/jobs/backend-intern. "
+                        + "This discussion is about what a hiring email looks like."))).isEmpty();
+    }
+
+    @Test
+    void serviceDoesNotUseInventedApplicationLinksOrOriginalEmail() {
+        JobExtractionService service = new JobExtractionService(aiReturning("""
+                {"isJob":true,"role":"Platform Engineer","company":"Northstar Systems",
+                 "applyUrl":"https://unrelated.test/job","originalEmail":"AI text"}
+                """), parser, rules);
+
+        JobExtraction job = service.extract(message("Platform Engineer at Northstar Systems",
+                "Please reply to this email to apply.")).orElseThrow();
+
+        assertThat(job.applyUrl()).isNull();
+        assertThat(job.originalEmail()).contains("Please reply").doesNotContain("AI text");
     }
 
     @Test

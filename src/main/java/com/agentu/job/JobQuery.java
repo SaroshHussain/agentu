@@ -13,6 +13,8 @@ import java.util.UUID;
  */
 public interface JobQuery {
 
+    String LISTING_RECORD_TYPE = "JOB_LISTING";
+
     /**
      * Lists the signed-in student's jobs, newest email first.
      *

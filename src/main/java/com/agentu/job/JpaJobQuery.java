@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.agentu.common.persistence.JobListing;
+import com.agentu.common.persistence.JobMessageSource;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +24,7 @@ class JpaJobQuery implements JobQuery {
     @Transactional(readOnly = true)
     public List<Listing> list(UUID userId) {
         Objects.requireNonNull(userId, "userId");
-        return jobs.findByUser_IdOrderByReceivedAtDesc(userId).stream()
+        return jobs.visible(userId, JobMessageSource.CONVERSATION).stream()
                 .map(JpaJobQuery::listing)
                 .toList();
     }
@@ -33,7 +34,7 @@ class JpaJobQuery implements JobQuery {
     public Optional<Listing> findById(UUID userId, UUID jobId) {
         Objects.requireNonNull(userId, "userId");
         Objects.requireNonNull(jobId, "jobId");
-        return jobs.findByIdAndUser_Id(jobId, userId).map(JpaJobQuery::listing);
+        return jobs.visibleById(jobId, userId, JobMessageSource.CONVERSATION).map(JpaJobQuery::listing);
     }
 
     private static Listing listing(JobListing job) {

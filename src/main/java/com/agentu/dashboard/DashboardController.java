@@ -79,7 +79,8 @@ public class DashboardController {
         });
         List<JobView> jobViews = jobs.list(userId).stream()
                 .map(job -> new JobView(job.id(), job.role(), job.company(), job.location(), job.employmentType(),
-                        job.receivedAt(), job.requirements(), job.skills(), job.originalEmail(), job.applyUrl()))
+                        job.receivedAt(), job.requirements(), job.skills(), job.originalEmail(), job.applyUrl(),
+                        JobQuery.LISTING_RECORD_TYPE))
                 .toList();
         List<NoteView> noteViews = notes.list(userId).stream().map(this::noteView).toList();
         return new DashboardView(classroom.refreshedAt(), jobViews, classroom.courses(),
@@ -114,7 +115,7 @@ public class DashboardController {
     }
 
     public record JobView(UUID id, String title, String company, String location, String type, Instant receivedAt,
-            String summary, String skills, String originalEmail, String applyUrl) {
+            String summary, String skills, String originalEmail, String applyUrl, String recordType) {
     }
 
     public record CourseView(UUID id, String name, boolean active) {

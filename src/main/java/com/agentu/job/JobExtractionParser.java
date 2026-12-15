@@ -22,38 +22,37 @@ class JobExtractionParser {
 
     private final ObjectMapper mapper = JsonMapper.builder().build();
 
-    /**
-     * Parses one AI answer.
-     *
-     * @param aiOutput raw provider answer; may be null
-     * @return the extracted posting, or empty when the answer is not a usable job object
-     */
-    Optional<JobExtraction> parse(String aiOutput) {
+    record Decision(boolean rejected, Optional<JobExtraction> job) {
+        private static final Decision INVALID = new Decision(false, Optional.empty());
+        private static final Decision NOT_A_JOB = new Decision(true, Optional.empty());
+    }
+
+    Decision decision(String aiOutput) {
         String json = jsonObject(aiOutput);
         if (json == null) {
-            return Optional.empty();
+            return Decision.INVALID;
         }
 
         JsonNode root;
         try {
             root = mapper.readTree(json);
         } catch (JacksonException exception) {
-            return Optional.empty();
+            return Decision.INVALID;
         }
-        if (root == null || !root.isObject()) {
-            return Optional.empty();
+        if (root == null || !root.isObject() || !root.path("isJob").isBoolean()) {
+            return Decision.INVALID;
         }
-        if (root.has("isJob") && !root.get("isJob").asBoolean(true)) {
-            return Optional.empty();
+        if (!root.path("isJob").asBoolean()) {
+            return Decision.NOT_A_JOB;
         }
 
         String role = text(root, "role", "title");
         String company = text(root, "company", "employer");
         if (role.isEmpty() || company.isEmpty()) {
-            return Optional.empty();
+            return Decision.INVALID;
         }
 
-        return Optional.of(new JobExtraction(
+        return new Decision(false, Optional.of(new JobExtraction(
                 role,
                 company,
                 textOrNull(root, "location"),
@@ -61,7 +60,7 @@ class JobExtractionParser {
                 textOrNull(root, "summary", "requirements"),
                 skills(root),
                 textOrNull(root, "applyUrl", "url"),
-                textOrNull(root, "originalEmail", "email")));
+                null)));
     }
 
     private static String jsonObject(String output) {

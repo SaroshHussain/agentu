@@ -47,6 +47,27 @@ public class GoogleWorkspaceApi {
                 headers.setBearerAuth(access.accessToken(user, service, extraScopes))).retrieve().body(JsonNode.class));
     }
 
+    public java.util.Optional<JsonNode> gmailMessageMetadata(UUID user, URI uri) {
+        return request(() -> http.get().uri(uri).headers(headers -> headers.setBearerAuth(
+                access.accessToken(user, ConnectionService.GMAIL)))
+                .exchange((request, response) -> {
+                    if (response.getStatusCode().value() == 404) {
+                        return java.util.Optional.empty();
+                    }
+                    if (response.getStatusCode().value() == 401 || response.getStatusCode().value() == 403) {
+                        throw new GoogleWorkspaceAccess.PermissionRequired();
+                    }
+                    if (!response.getStatusCode().is2xxSuccessful()) {
+                        throw new GoogleWorkspaceException();
+                    }
+                    JsonNode metadata = response.bodyTo(JsonNode.class);
+                    if (metadata == null) {
+                        throw new GoogleWorkspaceException();
+                    }
+                    return java.util.Optional.of(metadata);
+                }));
+    }
+
     public JsonNode upload(UUID user, URI uri, MediaType type, Object body) {
         return request(() -> http.post().uri(uri)
                 .headers(headers -> headers.setBearerAuth(access.accessToken(user, ConnectionService.DRIVE)))

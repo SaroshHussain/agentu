@@ -54,7 +54,10 @@ class AssignmentSolutionService {
         if (task.getStatus() != TaskStatus.DONE) {
             throw new SolutionException(HttpStatus.CONFLICT, "SOLUTION_NOT_READY", "The solution is still being generated.");
         }
-        return new DocumentContent(assignment.getTitle(), task.getResult());
+        var course = assignment.getCourse();
+        var student = course.getUser();
+        return new DocumentContent(assignment.getTitle(), task.getResult(), course.getTitle(),
+                student.getDisplayName(), student.getEmail(), task.getCreatedAt());
     }
 
     private Assignment ownedAssignment(UUID owner, UUID id, LockModeType lock) {
@@ -87,7 +90,8 @@ class AssignmentSolutionService {
     record Status(TaskStatus status) {
     }
 
-    record DocumentContent(String title, String solution) {
+    record DocumentContent(String title, String solution, String course, String student, String email,
+                           java.time.Instant date) {
     }
 
     private static final class SolutionException extends ApiException {

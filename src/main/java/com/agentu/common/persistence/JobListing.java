@@ -5,6 +5,8 @@ import java.util.Objects;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
@@ -22,6 +24,10 @@ public class JobListing extends PersistentEntity {
 
     @Column(name = "source_message_id", nullable = false)
     private String sourceMessageId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "message_source", length = 32)
+    private JobMessageSource messageSource;
 
     @Column(nullable = false)
     private String role;
@@ -84,6 +90,10 @@ public class JobListing extends PersistentEntity {
 
     public String getSourceMessageId() {
         return sourceMessageId;
+    }
+
+    public void setMessageSource(JobMessageSource messageSource) {
+        this.messageSource = Objects.requireNonNull(messageSource, "messageSource");
     }
 
     public String getRole() {

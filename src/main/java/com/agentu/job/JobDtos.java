@@ -24,7 +24,8 @@ final class JobDtos {
             String summary,
             String skills,
             String originalEmail,
-            String applyUrl
+            String applyUrl,
+            String recordType
     ) {
     }
 
@@ -39,7 +40,8 @@ final class JobDtos {
                 job.requirements(),
                 job.skills(),
                 job.originalEmail(),
-                job.applyUrl());
+                job.applyUrl(),
+                JobQuery.LISTING_RECORD_TYPE);
     }
 
     /** Result of one Gmail sync, reported through response headers. */

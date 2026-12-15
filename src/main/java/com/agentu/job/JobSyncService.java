@@ -9,10 +9,12 @@ import com.agentu.auth.InvalidSessionException;
 import com.agentu.auth.persistence.UserAccountRepository;
 import com.agentu.common.event.NewJobEvent;
 import com.agentu.common.persistence.JobListing;
+import com.agentu.common.persistence.JobMessageSource;
 import com.agentu.common.persistence.UserAccount;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -65,16 +67,32 @@ public class JobSyncService {
                 .orElseThrow(() -> new InvalidSessionException("The signed-in account no longer exists"));
         int created = 0;
         for (GmailAdapter.Message message : messages) {
-            if (jobs.existsByUser_IdAndSourceMessageId(userId, message.externalId())) {
+            var existing = jobs.findByUser_IdAndSourceMessageId(userId, message.externalId());
+            if (existing.isPresent()) {
+                existing.get().setMessageSource(message.source());
+                continue;
+            }
+            if (message.source() != JobMessageSource.EMAIL) {
                 continue;
             }
             Optional<JobExtraction> result = extraction.extract(message);
             if (result.isEmpty()) {
                 continue;
             }
-            JobListing saved = jobs.save(toListing(user, message, result.get()));
+            JobListing listing = toListing(user, message, result.get());
+            listing.setMessageSource(JobMessageSource.EMAIL);
+            JobListing saved = jobs.save(listing);
             events.publishEvent(new NewJobEvent(userId, saved.getId()));
             created++;
+        }
+
+        var legacy = jobs.findByUser_IdAndMessageSourceIsNullOrderByReceivedAtDesc(userId, PageRequest.ofSize(30));
+        var legacySources = gmail.sources(userId, legacy.stream().map(JobListing::getSourceMessageId).toList());
+        for (JobListing listing : legacy) {
+            JobMessageSource source = legacySources.get(listing.getSourceMessageId());
+            if (source != null) {
+                listing.setMessageSource(source);
+            }
         }
 
         assert created <= messages.size();
