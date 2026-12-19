@@ -68,7 +68,10 @@ class GoogleClassroomAdapter implements ClassroomAdapter {
         var assignments = new ArrayList<Assignment>();
         for (JsonNode course : google.list(userId, CLASSROOM, "courses",
                 page(COURSES + "?courseStates=ACTIVE&studentId=me"))) {
-            courses.add(new Course(course.path("id").asText(), column(course.path("name").asText())));
+            String name = course.path("name").asText();
+            if (!ClassroomCourseFilter.excludes(name)) {
+                courses.add(new Course(course.path("id").asText(), column(name)));
+            }
         }
 
         var materials = new ArrayList<Material>();

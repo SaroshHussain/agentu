@@ -5,10 +5,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.agentu.assignment.AssignmentQuery;
 import com.agentu.auth.CurrentUser;
 import com.agentu.auth.InvalidSessionException;
+import com.agentu.classroom.ClassroomCourseFilter;
 import com.agentu.common.persistence.AssignmentStatus;
 import com.agentu.common.persistence.Course;
 import com.agentu.common.persistence.CourseMaterial;
@@ -81,9 +83,18 @@ public class DashboardController {
                 .map(job -> new JobView(job.id(), job.role(), job.company(), job.location(), job.employmentType(),
                         job.receivedAt(), job.requirements(), job.skills(), job.originalEmail(), job.applyUrl()))
                 .toList();
-        List<NoteView> noteViews = notes.list(userId).stream().map(this::noteView).toList();
-        return new DashboardView(classroom.refreshedAt(), jobViews, classroom.courses(),
-                classroom.assignments(), classroom.materials(), noteViews);
+        // Persisted course history and Redis snapshots can still contain excluded courses.
+        var excludedCourseIds = classroom.courses().stream()
+                .filter(course -> ClassroomCourseFilter.excludes(course.name()))
+                .map(CourseView::id).collect(Collectors.toSet());
+        List<NoteView> noteViews = notes.list(userId).stream()
+                .filter(note -> !excludedCourseIds.contains(note.courseId()))
+                .map(this::noteView).toList();
+        return new DashboardView(classroom.refreshedAt(), jobViews,
+                classroom.courses().stream().filter(course -> !excludedCourseIds.contains(course.id())).toList(),
+                classroom.assignments().stream().filter(item -> !excludedCourseIds.contains(item.courseId())).toList(),
+                classroom.materials().stream().filter(item -> !excludedCourseIds.contains(item.courseId())).toList(),
+                noteViews);
     }
 
     public NoteView noteView(NotesQuery.Details note) {
