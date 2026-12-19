@@ -1,5 +1,6 @@
 package com.agentu.job;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -42,6 +43,10 @@ class JobExtractionService {
     Optional<JobExtraction> extract(GmailAdapter.Message message) {
         Objects.requireNonNull(message, "message");
 
+        if (isChatGptApplicationAdvice(message)) {
+            return Optional.empty();
+        }
+
         Optional<JobExtraction> fromAi = askProvider(message);
         Optional<JobExtraction> fromRules = rules.extract(message);
 
@@ -55,6 +60,22 @@ class JobExtractionService {
             log.debug("Message {} is not a job posting", message.externalId());
         }
         return fromRules;
+    }
+
+    private static boolean isChatGptApplicationAdvice(GmailAdapter.Message message) {
+        if (!"Tailor your application to the job".equalsIgnoreCase(
+                Objects.toString(message.subject(), "").strip())) {
+            return false;
+        }
+        String sender = Objects.toString(message.sender(), "").strip().toLowerCase(Locale.ROOT);
+        int addressStart = sender.lastIndexOf('<');
+        String name = addressStart < 0 ? sender : sender.substring(0, addressStart).strip();
+        String address = addressStart < 0 ? sender : sender.substring(addressStart + 1).replaceFirst(">$", "");
+        int domainStart = address.lastIndexOf('@');
+        String domain = domainStart < 0 ? "" : address.substring(domainStart + 1);
+        return "chatgpt".equals(name) || "\"chatgpt\"".equals(name)
+                || domain.equals("openai.com") || domain.endsWith(".openai.com")
+                || domain.equals("chatgpt.com") || domain.endsWith(".chatgpt.com");
     }
 
     private Optional<JobExtraction> askProvider(GmailAdapter.Message message) {
