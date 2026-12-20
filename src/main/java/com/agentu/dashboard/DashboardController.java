@@ -4,15 +4,19 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import com.agentu.assignment.AssignmentQuery;
 import com.agentu.auth.CurrentUser;
 import com.agentu.auth.InvalidSessionException;
+import com.agentu.classroom.ClassroomCourseFilter;
 import com.agentu.common.persistence.AssignmentStatus;
 import com.agentu.common.persistence.Course;
 import com.agentu.common.persistence.CourseMaterial;
 import com.agentu.job.JobQuery;
+import com.agentu.notes.AutomaticNotes;
 import com.agentu.notes.NotesContent;
 import com.agentu.notes.NotesDriveService;
 import com.agentu.notes.NotesNotFoundException;
@@ -31,10 +35,11 @@ public class DashboardController {
     private final NotesDriveService drive;
     private final EntityManager database;
     private final ClassroomDashboardCache classroomCache;
+    private final AutomaticNotes automaticNotes;
 
     public DashboardController(CurrentUser currentUser, JobQuery jobs, AssignmentQuery assignments,
             NotesQuery notes, NotesDriveService drive, EntityManager database,
-            ClassroomDashboardCache classroomCache) {
+            ClassroomDashboardCache classroomCache, AutomaticNotes automaticNotes) {
         this.currentUser = currentUser;
         this.jobs = jobs;
         this.assignments = assignments;
@@ -42,6 +47,7 @@ public class DashboardController {
         this.drive = drive;
         this.database = database;
         this.classroomCache = classroomCache;
+        this.automaticNotes = automaticNotes;
     }
 
     @GetMapping("/api/dashboard")
@@ -81,9 +87,19 @@ public class DashboardController {
                 .map(job -> new JobView(job.id(), job.role(), job.company(), job.location(), job.employmentType(),
                         job.receivedAt(), job.requirements(), job.skills(), job.originalEmail(), job.applyUrl()))
                 .toList();
-        List<NoteView> noteViews = notes.list(userId).stream().map(this::noteView).toList();
-        return new DashboardView(classroom.refreshedAt(), jobViews, classroom.courses(),
-                classroom.assignments(), classroom.materials(), noteViews);
+        Set<UUID> excludedCourses = classroom.courses().stream()
+                .filter(course -> ClassroomCourseFilter.excludes(course.name()))
+                .map(CourseView::id)
+                .collect(Collectors.toSet());
+        List<NoteView> noteViews = notes.list(userId).stream()
+                .filter(note -> !excludedCourses.contains(note.courseId()))
+                .map(this::noteView)
+                .toList();
+        return new DashboardView(classroom.refreshedAt(), jobViews,
+                classroom.courses().stream().filter(course -> !excludedCourses.contains(course.id())).toList(),
+                classroom.assignments().stream().filter(item -> !excludedCourses.contains(item.courseId())).toList(),
+                classroom.materials().stream().filter(item -> !excludedCourses.contains(item.courseId())).toList(),
+                noteViews, automaticNotes.recent(userId));
     }
 
     public NoteView noteView(NotesQuery.Details note) {
@@ -110,7 +126,8 @@ public class DashboardController {
     }
 
     public record DashboardView(Instant refreshedAt, List<JobView> jobs, List<CourseView> courses,
-            List<AssignmentView> assignments, List<MaterialView> materials, List<NoteView> notes) {
+            List<AssignmentView> assignments, List<MaterialView> materials, List<NoteView> notes,
+            List<AutomaticNotes.RunView> automationRuns) {
     }
 
     public record JobView(UUID id, String title, String company, String location, String type, Instant receivedAt,

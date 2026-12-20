@@ -11,6 +11,7 @@ import com.agentu.classroom.ClassroomAdapter;
 import com.agentu.common.persistence.AiTask;
 import com.agentu.common.persistence.CourseMaterial;
 import com.agentu.common.persistence.TaskStatus;
+import com.agentu.common.persistence.UserAccount;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,10 @@ class NotesGenerationService {
 
     @Transactional
     public Submission start(UUID userId, UUID materialId) {
+        if (database.find(UserAccount.class, userId, LockModeType.PESSIMISTIC_WRITE) == null) {
+            throw new MaterialException(HttpStatus.NOT_FOUND, "MATERIAL_NOT_FOUND", "Lecture material was not found");
+        }
+
         var material = database.createQuery("""
                 select m from CourseMaterial m where m.id = :material and m.course.user.id = :user
                 """, CourseMaterial.class)

@@ -8,6 +8,7 @@ import com.agentu.auth.SettingsQuery;
 import com.agentu.auth.persistence.UserAccountRepository;
 import com.agentu.common.event.DeadlineSoonEvent;
 import com.agentu.job.JobSyncService;
+import com.agentu.notes.AutomaticNotes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -26,16 +27,19 @@ class ClassroomMaintenance {
     private final JobSyncService jobs;
     private final DeadlineReminders reminders;
     private final ApplicationEventPublisher events;
+    private final AutomaticNotes automaticNotes;
     private final AtomicBoolean running = new AtomicBoolean();
 
     ClassroomMaintenance(UserAccountRepository users, SettingsQuery settings, ClassroomSyncService sync,
-                         JobSyncService jobs, DeadlineReminders reminders, ApplicationEventPublisher events) {
+                         JobSyncService jobs, DeadlineReminders reminders, ApplicationEventPublisher events,
+                         AutomaticNotes automaticNotes) {
         this.users = users;
         this.settings = settings;
         this.sync = sync;
         this.jobs = jobs;
         this.reminders = reminders;
         this.events = events;
+        this.automaticNotes = automaticNotes;
     }
 
     @Scheduled(initialDelayString = INTERVAL, fixedDelayString = INTERVAL, scheduler = "classroomMaintenanceExecutor")
@@ -61,12 +65,15 @@ class ClassroomMaintenance {
             return;
         }
 
-        if (preferences.autoSyncEnabled()) {
-            try {
+        try {
+            if (preferences.autoSyncEnabled() || automaticNotes.hasEnabledCourse(userId)) {
                 sync.syncIfStale(userId);
-            } catch (RuntimeException failure) {
-                log.warn("Automatic Classroom sync failed for student {}", userId, failure);
             }
+        } catch (RuntimeException failure) {
+            log.warn("Automatic Classroom sync failed for student {}", userId, failure);
+        }
+
+        if (preferences.autoSyncEnabled()) {
             try {
                 jobs.sync(userId);
             } catch (RuntimeException failure) {

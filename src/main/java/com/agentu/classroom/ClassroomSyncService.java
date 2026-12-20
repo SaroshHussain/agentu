@@ -14,6 +14,7 @@ import com.agentu.common.persistence.Course;
 import com.agentu.common.persistence.CourseMaterial;
 import com.agentu.common.persistence.UserAccount;
 import com.agentu.dashboard.ClassroomDashboardCache;
+import com.agentu.notes.AutomaticNotes;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.context.ApplicationEventPublisher;
@@ -31,14 +32,16 @@ class ClassroomSyncService {
     private final ApplicationEventPublisher publisher;
     private final Clock clock;
     private final ObjectMapper json;
+    private final AutomaticNotes automaticNotes;
 
     ClassroomSyncService(ClassroomAdapter adapter, EntityManager database, ApplicationEventPublisher publisher,
-            Clock clock, ObjectMapper json) {
+            Clock clock, ObjectMapper json, AutomaticNotes automaticNotes) {
         this.adapter = adapter;
         this.database = database;
         this.publisher = publisher;
         this.clock = clock;
         this.json = json;
+        this.automaticNotes = automaticNotes;
     }
 
     @Transactional
@@ -173,6 +176,7 @@ class ClassroomSyncService {
         var material = new CourseMaterial(course, source.externalId(), source.title(),
                 source.fileName(), source.contentType(), source.lectureKey());
         database.persist(material);
+        automaticNotes.enqueue(material);
         return material.getId();
     }
 

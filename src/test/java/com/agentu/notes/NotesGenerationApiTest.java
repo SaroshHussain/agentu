@@ -111,6 +111,62 @@ class NotesGenerationApiTest {
         }
     }
 
+    @Test
+    void automaticNotesGenerateAndSaveNewMaterialsForAnEnabledCourse() throws Exception {
+        try (var context = new SpringApplicationBuilder(AgentUApplication.class)
+                .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:s2-automation",
+                        "--spring.jpa.hibernate.ddl-auto=create-drop", "--agentu.notes.automation-delay=PT0.2S");
+             var client = HttpClient.newHttpClient()) {
+            int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+            String owner = signIn(client, port, "automation-owner");
+            String other = signIn(client, port, "automation-stranger");
+            assertThat(send(client, port, "/api/sync", owner, "").statusCode()).isEqualTo(200);
+
+            List<Map<String, Object>> courses = JsonPath.read(
+                    send(client, port, "/api/courses", owner, null).body(), "$");
+            String courseId = courses.stream().filter(course -> course.get("title").equals("Software Construction and Development"))
+                    .findFirst().orElseThrow().get("id").toString();
+            String settings = "/api/courses/" + courseId + "/automatic-notes";
+            assertThat(send(client, port, settings, owner, null).body())
+                    .contains("\"enabled\":false", "\"runs\":[]");
+
+            String enable = "{\"enabled\":true}";
+            HttpRequest update = HttpRequest.newBuilder(URI.create("http://localhost:" + port + settings))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Authorization", "Bearer " + owner)
+                    .header("Content-Type", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(enable))
+                    .build();
+            assertThat(send(client, port, settings, other, null).statusCode()).isEqualTo(404);
+            assertThat(client.send(update, HttpResponse.BodyHandlers.ofString()).body())
+                    .contains("\"enabled\":true", "\"runs\":[]");
+
+            // Make the next Classroom sync import a fresh copy of the demo lecture.
+            assertThat(context.getBean(JdbcTemplate.class).update("""
+                    update course_materials set external_id = 'earlier-sample-material'
+                    where course_id = ? and external_id = 'sample-material'
+                    """, UUID.fromString(courseId))).isEqualTo(1);
+            assertThat(send(client, port, "/api/sync", owner, "").statusCode()).isEqualTo(200);
+
+            var deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            String state;
+            do {
+                state = send(client, port, settings, owner, null).body();
+                if (state.contains("\"status\":\"SAVED\"")) {
+                    break;
+                }
+                Thread.sleep(100);
+            } while (System.nanoTime() < deadline);
+            List<Map<String, Object>> runs = JsonPath.read(state, "$.runs");
+            assertThat(runs).singleElement().satisfies(run -> {
+                assertThat(run.get("status")).isEqualTo("SAVED");
+                assertThat(run.get("noteId")).isNotNull();
+            });
+            String dashboard = send(client, port, "/api/dashboard", owner, null).body();
+            assertThat(dashboard).contains("\"automationRuns\":[{", "\"status\":\"SAVED\"");
+        }
+    }
+
     private String signIn(HttpClient client, int port, String student) throws Exception {
         return JsonPath.read(send(client, port, "/api/auth/google", null,
                 "{\"serverAuthCode\":\"mock-google:" + student + "@example.test\"}").body(), "$.accessToken");

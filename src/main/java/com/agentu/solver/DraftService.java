@@ -13,6 +13,7 @@ import com.agentu.common.persistence.AiTask;
 import com.agentu.common.persistence.Assignment;
 import com.agentu.common.persistence.SolutionDraft;
 import com.agentu.common.persistence.TaskStatus;
+import com.agentu.common.persistence.UserAccount;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.http.HttpStatus;
@@ -34,6 +35,10 @@ class DraftService {
 
     @Transactional
     public Submission start(UUID userId, UUID assignmentId) {
+        if (database.find(UserAccount.class, userId, LockModeType.PESSIMISTIC_WRITE) == null) {
+            throw missingAssignment();
+        }
+
         var assignment = database.createQuery("""
                 select a from Assignment a where a.id = :id and a.course.user.id = :owner
                 """, Assignment.class)
