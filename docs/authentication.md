@@ -28,7 +28,7 @@ must not be presented as real authentication.
 
 ```sh
 ./mvnw clean verify
-java -jar target/agentu-backend-0.1.0-SNAPSHOT.jar
+java -jar target/agentu-backend-1.0.1.jar
 ```
 
 On Windows use `mvnw.cmd`. The examples below use `curl` and `jq`; on Windows

@@ -1,18 +1,23 @@
 package com.agentu.classroom;
 
 import java.io.InputStream;
+import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import com.agentu.AgentUApplication;
 import com.agentu.common.event.NewAssignmentEvent;
@@ -29,6 +34,55 @@ import org.springframework.context.annotation.Primary;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ClassroomApiTest {
+
+    @Test
+    void onlyNewSupportedLectureFilesInAnOptedInCourseGenerateNotesAndSaveToDrive() throws Exception {
+        try (var context = new SpringApplicationBuilder(AgentUApplication.class, TestBeans.class)
+                .run("--server.port=0", "--spring.datasource.url=jdbc:h2:mem:automatic-notes-api",
+                        "--spring.jpa.hibernate.ddl-auto=create-drop", "--agentu.notes.automation-delay=PT0.1S");
+             var http = HttpClient.newHttpClient()) {
+            int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+            String owner = signIn(http, port, "automation-owner");
+            String other = signIn(http, port, "automation-stranger");
+            assertThat(request(http, port, "POST", "/api/sync", owner, "").statusCode()).isEqualTo(200);
+            List<java.util.Map<String, Object>> courses = JsonPath.read(get(http, port, "/api/courses", owner), "$");
+            String courseId = courses.stream().filter(c -> "Database Systems".equals(c.get("title")))
+                    .findFirst().orElseThrow().get("id").toString();
+            String path = "/api/courses/" + courseId + "/automatic-notes";
+            assertThat(get(http, port, path, owner)).contains("\"enabled\":false", "\"runs\":[]");
+            assertThat(request(http, port, "PUT", path, other, "{\"enabled\":true}").statusCode()).isEqualTo(404);
+            assertThat(request(http, port, "GET", path, other, "").statusCode()).isEqualTo(404);
+            assertThat(request(http, port, "PUT", path, owner, "{\"enabled\":true}").body())
+                    .contains("\"enabled\":true", "\"runs\":[]");
+
+            var source = context.getBean(UpdatedSource.class);
+            source.additionalLectures.set(1);
+            context.getBean(TestBeans.class).clockTime.updateAndGet(now -> now.plus(Duration.ofHours(5)));
+            context.getBean(ClassroomMaintenance.class).run();
+            assertThat(get(http, port, path, owner)).contains("New lecture 1");
+            assertThat(request(http, port, "POST", "/api/sync", owner, "").statusCode()).isEqualTo(200);
+            long end = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            String state = get(http, port, path, owner);
+            while (!state.contains("\"status\":\"SAVED\"") && System.nanoTime() < end) {
+                Thread.sleep(100);
+                state = get(http, port, path, owner);
+            }
+            assertThat(state).contains("\"status\":\"SAVED\"", "New lecture 1");
+            assertThat((List<?>) JsonPath.read(state, "$.runs")).hasSize(1);
+            assertThat((List<?>) JsonPath.read(get(http, port, "/api/dashboard", owner),
+                    "$.automationRuns")).hasSize(1);
+            assertThat((List<?>) JsonPath.read(get(http, port, "/api/dashboard", other),
+                    "$.automationRuns")).isEmpty();
+            assertThat((List<?>) JsonPath.read(get(http, port, "/api/notes", owner), "$")).hasSize(1);
+            assertThat((List<?>) JsonPath.read(get(http, port, "/api/notes", other), "$")).isEmpty();
+
+            assertThat(request(http, port, "PUT", path, owner, "{\"enabled\":false}").body())
+                    .contains("\"enabled\":false");
+            source.additionalLectures.set(2);
+            assertThat(request(http, port, "POST", "/api/sync", owner, "").statusCode()).isEqualTo(200);
+            assertThat(get(http, port, path, owner)).doesNotContain("New lecture 2");
+        }
+    }
 
     @Test
     void syncIsIdempotentAndAssignmentsAreFilteredWithinTheSignedInAccount() throws Exception {
@@ -95,11 +149,27 @@ class ClassroomApiTest {
     }
 
     static class TestBeans {
+        private final AtomicReference<Instant> clockTime = new AtomicReference<>(Instant.parse("2026-12-12T12:00:00Z"));
 
         @Bean
         @Primary
         Clock fixedClock() {
-            return Clock.fixed(Instant.parse("2026-12-12T12:00:00Z"), ZoneOffset.UTC);
+            return new Clock() {
+                @Override
+                public ZoneId getZone() {
+                    return ZoneOffset.UTC;
+                }
+
+                @Override
+                public Clock withZone(ZoneId zone) {
+                    return Clock.fixed(instant(), zone);
+                }
+
+                @Override
+                public Instant instant() {
+                    return clockTime.get();
+                }
+            };
         }
 
         @Bean
@@ -113,6 +183,7 @@ class ClassroomApiTest {
 
         private final ClassroomAdapter fixture;
         private final AtomicBoolean revised = new AtomicBoolean();
+        private final AtomicInteger additionalLectures = new AtomicInteger();
 
         UpdatedSource(ClassroomAdapter fixture) {
             this.fixture = fixture;
@@ -122,6 +193,18 @@ class ClassroomApiTest {
         public Snapshot fetch(UUID userId) {
             var original = fixture.fetch(userId);
             if (!revised.get()) {
+                if (additionalLectures.get() > 0) {
+                    var materials = new java.util.ArrayList<>(original.materials());
+                    for (int index = 1; index <= additionalLectures.get(); index++) {
+                        materials.add(new Material("new-lecture-" + index, "database-systems", "New lecture " + index,
+                                "lecture.txt", "text/plain", "material:lecture-" + index));
+                    }
+                    materials.add(new Material("assignment-file", "database-systems", "Assignment attachment",
+                            "assignment.txt", "text/plain", "work:assignment"));
+                    materials.add(new Material("unsupported-file", "database-systems", "Unsupported archive",
+                            "lecture.zip", "application/zip", "material:archive"));
+                    return new Snapshot(original.courses(), original.assignments(), materials);
+                }
                 return original;
             }
             return new Snapshot(
@@ -136,6 +219,10 @@ class ClassroomApiTest {
 
         @Override
         public InputStream openMaterial(UUID userId, String externalMaterialId) {
+            if (externalMaterialId.startsWith("new-lecture-")) {
+                return new ByteArrayInputStream("An index speeds up lookups in a database."
+                        .getBytes(StandardCharsets.UTF_8));
+            }
             return fixture.openMaterial(userId, externalMaterialId);
         }
     }

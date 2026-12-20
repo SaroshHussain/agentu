@@ -10,7 +10,7 @@ Run these commands from the repository root.
 
 ```sh
 ./mvnw clean verify
-java -jar target/agentu-backend-0.1.0-SNAPSHOT.jar
+java -jar target/agentu-backend-1.0.1.jar
 ```
 
 Use `mvnw.cmd clean verify` on Windows. JaCoCo writes the coverage report to

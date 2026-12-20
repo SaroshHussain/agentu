@@ -245,6 +245,22 @@ class JobExtractionTest {
     }
 
     @Test
+    void serviceSkipsChatGptApplicationAdviceEvenWhenBothExtractorsWouldAcceptIt() {
+        String body = "Tailor your application. Continue in ChatGPT at https://chatgpt.com/";
+        var advice = new GmailAdapter.Message("advice", "Tailor your application to the job",
+                body, Instant.EPOCH, "\"ChatGPT\" <updates@email.openai.com>");
+        var hiring = new GmailAdapter.Message("hiring", "Software Engineer opening at OpenAI",
+                "Apply at https://openai.com/careers/", Instant.EPOCH, "OpenAI <careers@openai.com>");
+        JobExtractionService service = new JobExtractionService(aiReturning("""
+                {"isJob":true,"role":"Software Engineer","company":"OpenAI"}
+                """), parser, rules);
+
+        assertThat(rules.extract(advice)).isPresent();
+        assertThat(service.extract(advice)).isEmpty();
+        assertThat(service.extract(hiring)).isPresent();
+    }
+
+    @Test
     void serviceLeavesNonJobEmailsEmpty() {
         JobExtractionService service = new JobExtractionService(failingAi(), parser, rules);
 
