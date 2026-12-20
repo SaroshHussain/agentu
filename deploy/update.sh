@@ -8,6 +8,9 @@ readonly remote=https://github.com/SaroshHussain/agentu.git
 readonly live_image=agentu-backend:local
 readonly public_host=agentu.mudasarmajeed5.tech
 compose=(docker compose --project-directory "$project_dir" -f "$project_dir/compose.yaml")
+if [[ -f "$project_dir/compose.override.yaml" ]]; then
+  compose+=(-f "$project_dir/compose.override.yaml")
+fi
 
 mkdir -p "$state_dir"
 exec 9>"$state_dir/lock"
