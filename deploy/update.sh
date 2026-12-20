@@ -62,8 +62,9 @@ health() {
 healthy() {
   for _ in {1..20}; do
     if health http://127.0.0.1:18080/api/health &&
-       health --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 \
-         "https://$public_host/api/health"; then
+       { health "https://$public_host/api/health" ||
+         health --doh-url https://dns.google/dns-query --resolve dns.google:443:8.8.8.8 \
+           "https://$public_host/api/health"; }; then
       return 0
     fi
     sleep 2
